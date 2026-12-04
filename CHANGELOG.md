@@ -2,6 +2,10 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.5.1 (2026-12-04)
+
+- **Smaller pop-up over selected text.** A neat card instead of a long bar: Turn into on top, two rows of formats (colour, bold, italic, underline, clear formatting, link, strike, code, smaller, bigger), and Fix spacing at the bottom. `Ctrl+\` clears formatting.
+
 ## 1.5.0 (2026-12-04)
 
 - **Notes now work like Notion.** Type `/` for a menu of blocks: headings, to-do list, bullets, numbers, toggle list, quote, callout, code and divider.

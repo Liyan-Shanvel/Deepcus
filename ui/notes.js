@@ -149,6 +149,8 @@ const NI = {
   link: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2m2 5a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"/></svg>',
   copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  tee: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5h14M12 5v14"/></svg>',
+  right: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
   more: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
   trash: SV('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
   dup: SV('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
@@ -208,15 +210,16 @@ function notesShell() {
         <div class="ndrop" id="ndrop" hidden></div>
       </div>
       <div id="nfloat" class="nbar nfloat" role="toolbar" aria-label="Selection formatting" hidden>
-        ${nbtn('turn', 'Turn into', 'Ctrl+/', '<span id="nturnlbl2">Text</span>' + NI.chev, ' class="nwide"')}
-        <span class="nsep"></span>
-        ${nbtn('fix', 'Fix spacing' + (S.d.note_spacing_ai ? ' (AI)' : ''), 'Ctrl+Alt+M', NI.spark + '<span>Fix spacing</span>', ' class="nwide nai"')}
-        <span class="nsep"></span>
-        ${inlineBtns()}
-        ${nbtn('link', 'Link', 'Ctrl+K', NI.link)}
-        ${nbtn('color', 'Colour', 'Ctrl+Shift+H', '<span class="ncolA">A</span>' + NI.chev, ' class="nwide"')}
-        <span class="nsep"></span>
-        ${nbtn('smaller', 'Smaller text', 'Ctrl+Shift+,', '−')}${nbtn('larger', 'Bigger text', 'Ctrl+Shift+.', '+')}
+        ${nbtn('turn', 'Turn into', 'Ctrl+/', NI.tee + '<span id="nturnlbl2">Text</span>' + NI.right, ' class="nfrow"')}
+        <div class="nfgrid">
+          ${nbtn('color', 'Colour', 'Ctrl+Shift+H', '<span class="nfA">A</span>')}
+          ${['b', 'i', 'u'].map(k => { const [, l, s, i] = NOTE_INLINE.find(x => x[0] === k); return nbtn(k, l, s, i, ' aria-pressed="false"'); }).join('')}
+          ${nbtn('clear', 'Clear formatting', 'Ctrl+\\', 'T<sub>x</sub>')}
+          ${nbtn('link', 'Link', 'Ctrl+K', NI.link)}
+          ${['strike', 'code'].map(k => { const [, l, s, i] = NOTE_INLINE.find(x => x[0] === k); return nbtn(k, l, s, i, ' aria-pressed="false"'); }).join('')}
+          ${nbtn('smaller', 'Smaller text', 'Ctrl+Shift+,', '−')}${nbtn('larger', 'Bigger text', 'Ctrl+Shift+.', '+')}
+        </div>
+        ${nbtn('fix', 'Fix spacing' + (S.d.note_spacing_ai ? ' (AI)' : ''), 'Ctrl+Alt+M', NI.spark + '<span>Fix spacing</span>', ' class="nfrow nfline"')}
       </div>
       <div id="npop" class="npop" hidden></div>
       <dialog class="nlink" id="nlink" aria-labelledby="nlinklabel">
@@ -801,6 +804,7 @@ function formatNote(key, btn) {
   else if (key === 'color') colorMenu(rect);
   else if (key === 'page') pageMenu(rect);
   else if (key === 'code') toggleInlineCode();
+  else if (key === 'clear') noteCommand('removeFormat');
   else noteCommand({ b: 'bold', i: 'italic', u: 'underline', strike: 'strikeThrough' }[key]);
 }
 
@@ -1127,7 +1131,7 @@ function noteShortcut(e) {
   if (e.altKey && e.shiftKey && !e.ctrlKey && e.code === 'Digit5') return 'strike';
   if (!e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.shiftKey) return { Comma: 'smaller', Period: 'larger', KeyS: 'strike', KeyX: 'strike', KeyH: 'hilite', Digit7: 'ol', Digit8: 'ul', Digit9: 'todo' }[e.code];
-  return { KeyB: 'b', KeyI: 'i', KeyU: 'u', KeyK: 'link', KeyE: 'code', Slash: 'turn', KeyD: 'dup' }[e.code];
+  return { KeyB: 'b', KeyI: 'i', KeyU: 'u', KeyK: 'link', KeyE: 'code', Slash: 'turn', KeyD: 'dup', Backslash: 'clear' }[e.code];
 }
 document.addEventListener('keydown', e => {
   if (S.tab !== 'notes' || $('#nlink')?.open || $('#nkeys')?.open || e.isComposing) return;

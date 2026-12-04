@@ -37,10 +37,18 @@
 .ncodei{font:600 11px Consolas,monospace}
 .ncolA{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .nsaved{margin-left:auto;padding:0 6px;font-size:12px;color:var(--fg3);white-space:nowrap}
-.nfloat{position:fixed;z-index:30;flex-wrap:nowrap;min-height:36px;padding:3px;background:#252527;
-  border:1px solid rgba(255,255,255,.12);border-radius:9px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
-.nfloat[hidden]{display:none}
-.nfloat .nai{color:#fff}
+/* the card over selected text: Turn into, a 5x2 grid of formats, Fix spacing */
+.nbar.nfloat{position:fixed;z-index:30;display:flex;flex-direction:column;align-items:stretch;gap:0;width:226px;padding:6px;background:#252527;
+  border:1px solid rgba(255,255,255,.12);border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.5)}
+.nfloat[hidden]{display:none!important}
+.nfloat .nfrow{justify-content:flex-start;gap:10px;height:36px;padding:0 9px;font-size:14px;font-weight:600;color:rgba(255,255,255,.92)}
+.nfloat .nfrow span{flex:1;text-align:left}
+.nfloat .nfrow svg:last-child{color:var(--fg3)}
+.nfloat .nfline{border-top:1px solid rgba(255,255,255,.09);border-radius:0 0 8px 8px;margin-top:4px;padding-top:2px;height:38px}
+.nfgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px 0 2px;border-top:1px solid rgba(255,255,255,.09);margin-top:4px}
+.nfgrid button{height:34px;font-size:15px;color:rgba(255,255,255,.85)}
+.nfgrid sub{font-size:9px;margin-left:-1px;vertical-align:-3px}
+.nfA{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.88);color:#252527;font-size:11px;font-weight:800}
 
 .npage{position:relative;flex:1;overflow:auto;min-height:0;padding:26px 24px 0 64px}
 .ninner{max-width:720px;margin:0 auto 0 0}
