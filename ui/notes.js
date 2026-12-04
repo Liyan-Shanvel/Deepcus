@@ -724,17 +724,31 @@ function noteToolbar() {
   }
   positionNoteFloat();
 }
-function hideNoteFloat() { const t = $('#nfloat'); if (t) t.hidden = true; }
+/* Like Notion: the card waits until the mouse is let go, then fades and scales in from the selection. */
+let nMouseSel = false, nFloatT;
+function hideNoteFloat() {
+  const t = $('#nfloat'); if (!t || t.hidden) return;
+  clearTimeout(nFloatT); t.classList.remove('on');
+  nFloatT = setTimeout(() => { t.hidden = true; }, 130);
+}
 function positionNoteFloat() {
   const toolbar = $('#nfloat'), page = $('#npage');
-  if (!noteRange || noteRange.collapsed || !noteRange.toString().trim() || $('#nlink').open || drag) return hideNoteFloat();
+  if (nMouseSel || !noteRange || noteRange.collapsed || !noteRange.toString().trim() || $('#nlink').open || drag) return hideNoteFloat();
   const rect = noteRange.getBoundingClientRect(), visible = page.getBoundingClientRect();
   if (!rect.width || rect.bottom <= visible.top || rect.top >= visible.bottom) return hideNoteFloat();
-  toolbar.hidden = false;
+  const fresh = !toolbar.classList.contains('on');
+  clearTimeout(nFloatT); toolbar.hidden = false;
   const left = noteRange.getClientRects()[0]?.left ?? rect.left;
   const above = Math.max(visible.top, rect.top) - toolbar.offsetHeight - 8;
+  const up = above >= visible.top - 40;
   toolbar.style.left = Math.max(8, Math.min(innerWidth - toolbar.offsetWidth - 8, left - 8)) + 'px';
-  toolbar.style.top = (above >= visible.top - 40 ? above : Math.min(innerHeight - toolbar.offsetHeight - 8, rect.bottom + 8)) + 'px';
+  toolbar.style.top = (up ? above : Math.min(innerHeight - toolbar.offsetHeight - 8, rect.bottom + 8)) + 'px';
+  if (fresh) {
+    toolbar.style.transformOrigin = (up ? 'bottom ' : 'top ') + Math.max(12, Math.min(toolbar.offsetWidth - 12, left - parseFloat(toolbar.style.left) + 8)) + 'px';
+    toolbar.dataset.up = up ? '1' : '';
+    void toolbar.offsetWidth;   // start from the closed state, then animate in
+    toolbar.classList.add('on');
+  }
 }
 function restoreNoteRange() {
   const body = $('#nbody'), s = getSelection();
@@ -1214,6 +1228,7 @@ document.addEventListener('mousedown', e => {
   if (pop && !e.target.closest?.('#npop')) nClosePop();
   if (e.target.closest?.('#npop')) e.preventDefault();
   if (!e.target.closest?.('.nbar, #nbody, #npop')) hideNoteFloat();
+  if (e.button === 0 && e.target.closest?.('#nbody')) { nMouseSel = true; hideNoteFloat(); }
   if (e.target.closest?.('#ngrip') && gutBlock) {
     e.preventDefault(); drag = { b: gutBlock, x0: e.clientX, y0: e.clientY, on: false }; return;
   }
@@ -1245,7 +1260,9 @@ document.addEventListener('mousedown', e => {
     else insertBlockAfter(last, 'p');
   }
 });
+for (const ev of ['dragend', 'drop']) document.addEventListener(ev, () => { if (nMouseSel) { nMouseSel = false; setTimeout(noteToolbar, 0); } });   // dragging selected text skips mouseup
 document.addEventListener('mouseup', e => {
+  if (nMouseSel) { nMouseSel = false; setTimeout(noteToolbar, 0); }
   if (!drag) return;
   const d = drag; drag = null;
   document.body.classList.remove('ndragcur');

@@ -38,15 +38,30 @@
 .ncolA{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .nsaved{margin-left:auto;padding:0 6px;font-size:12px;color:var(--fg3);white-space:nowrap}
 /* the card over selected text: Turn into, a 5x2 grid of formats, Fix spacing */
-.nbar.nfloat{position:fixed;z-index:30;display:flex;flex-direction:column;align-items:stretch;gap:0;width:226px;padding:6px;background:#252527;
-  border:1px solid rgba(255,255,255,.12);border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.5)}
+.nbar.nfloat{position:fixed;z-index:30;display:flex;flex-direction:column;align-items:stretch;gap:0;width:224px;min-height:0;padding:5px;
+  background:rgba(34,34,36,.84);-webkit-backdrop-filter:blur(28px) saturate(1.7);backdrop-filter:blur(28px) saturate(1.7);border:0;border-radius:12px;
+  box-shadow:0 0 0 .5px rgba(255,255,255,.16),inset 0 .5px 0 rgba(255,255,255,.08),0 2px 6px rgba(0,0,0,.18),0 10px 24px rgba(0,0,0,.28),0 24px 56px rgba(0,0,0,.32);
+  opacity:0;transform:translateY(5px) scale(.96);pointer-events:none;will-change:transform,opacity;
+  transition:opacity .12s ease-in,transform .12s ease-in}
+.nbar.nfloat[data-up=""]{transform:translateY(-5px) scale(.96)}
+.nbar.nfloat.on{opacity:1;transform:none;pointer-events:auto;
+  transition:opacity .16s cubic-bezier(.2,0,0,1),transform .26s cubic-bezier(.32,.72,0,1)}
 .nfloat[hidden]{display:none!important}
-.nfloat .nfrow{justify-content:flex-start;gap:10px;height:36px;padding:0 9px;font-size:14px;font-weight:600;color:rgba(255,255,255,.92)}
+.nfloat button{transition:background-color .12s ease,color .12s ease,transform .1s ease}
+.nfloat button:active{transform:scale(.92)}
+.nfloat button:hover,.nfloat button[aria-pressed=true]{background:rgba(255,255,255,.075);color:#fff}
+.nfloat button[aria-pressed=true]{background:rgba(255,255,255,.12)}
+.nfloat .nfrow{justify-content:flex-start;gap:10px;height:34px;padding:0 9px;border-radius:8px;font-size:13.5px;font-weight:500;letter-spacing:-.005em;color:rgba(255,255,255,.92)}
+.nfloat .nfrow:active{transform:scale(.98)}
 .nfloat .nfrow span{flex:1;text-align:left}
-.nfloat .nfrow svg:last-child{color:var(--fg3)}
-.nfloat .nfline{border-top:1px solid rgba(255,255,255,.09);border-radius:0 0 8px 8px;margin-top:4px;padding-top:2px;height:38px}
-.nfgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px 0 2px;border-top:1px solid rgba(255,255,255,.09);margin-top:4px}
-.nfgrid button{height:34px;font-size:15px;color:rgba(255,255,255,.85)}
+.nfloat .nfrow svg{opacity:.75}
+.nfloat .nfrow svg:last-child{color:var(--fg3);opacity:.6;transition:transform .2s cubic-bezier(.32,.72,0,1)}
+.nfloat .nfrow:hover svg:last-child{transform:translateX(2px);opacity:.9}
+.nfloat .nfline{position:relative;margin-top:5px;height:34px}
+.nfloat .nfline::before{content:"";position:absolute;left:-5px;right:-5px;top:-3px;border-top:.5px solid rgba(255,255,255,.1)}
+.nfgrid{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:5px 0 0;margin-top:3px}
+.nfgrid::before{content:"";position:absolute;left:-5px;right:-5px;top:0;border-top:.5px solid rgba(255,255,255,.1)}
+.nfgrid button{height:34px;border-radius:8px;font-size:15px;font-weight:500;color:rgba(255,255,255,.82)}
 .nfgrid sub{font-size:9px;margin-left:-1px;vertical-align:-3px}
 .nfA{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.88);color:#252527;font-size:11px;font-weight:800}
 
@@ -146,6 +161,9 @@
 .npop{position:fixed;z-index:40;width:290px;max-height:min(420px,60vh);overflow:auto;padding:5px;background:#252527;
   border:1px solid rgba(255,255,255,.12);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
 .npop[hidden]{display:none}
+.npop:not([hidden]){animation:npIn .22s cubic-bezier(.32,.72,0,1)}
+@keyframes npIn{from{opacity:0;transform:translateY(-4px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.nbar.nfloat,.nbar.nfloat.on,.nfloat button{transition:none}.npop:not([hidden]){animation:none}}
 .nphead{padding:8px 9px 5px;font-size:11px;font-weight:600;color:var(--fg3)}
 .npit{width:100%;display:flex;align-items:center;gap:10px;padding:4px 8px;border-radius:6px;text-align:left;font-size:13.5px;color:rgba(255,255,255,.9)}
 .npit.on{background:rgba(255,255,255,.08)}

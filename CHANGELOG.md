@@ -2,6 +2,11 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.5.2 (2026-12-04)
+
+- **The pop-up waits until you finish selecting**, like Notion. Let go of the mouse and it glides in; click away and it fades out.
+- **A cleaner look:** frosted glass card, softer shadow, smooth Apple-style animation. The `/` menu and other menus now open with the same soft motion.
+
 ## 1.5.1 (2026-12-04)
 
 - **Smaller pop-up over selected text.** A neat card instead of a long bar: Turn into on top, two rows of formats (colour, bold, italic, underline, clear formatting, link, strike, code, smaller, bigger), and Fix spacing at the bottom. `Ctrl+\` clears formatting.
