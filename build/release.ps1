@@ -53,13 +53,15 @@ foreach ($a in @($rel.assets | Where-Object { $_.state -ne "uploaded" })) {     
     Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$repo/releases/assets/$($a.id)" -Headers $h | Out-Null
 }
 $upload = $rel.upload_url -replace '\{.*\}$', ''
-foreach ($f in @($exe, $shaFile)) {
-    $leaf = Split-Path $f -Leaf
-    $type = if ($leaf -like "*.exe") { "application/octet-stream" } else { "text/plain" }
-    # second name: apps older than 1.3.0 look for Nook-Setup-*
-    foreach ($name in @($leaf, ($leaf -replace '^Deepcus-Setup-', 'Nook-Setup-'))) {
+# today's apps need Deepcus-Setup-* and its .sha256: those go first, so the update is live before the slow
+# second copy. The Nook-Setup-* names are only for apps older than 1.3.0.
+foreach ($old in @($false, $true)) {
+    foreach ($f in @($exe, $shaFile)) {
+        $leaf = Split-Path $f -Leaf
+        $type = if ($leaf -like "*.exe") { "application/octet-stream" } else { "text/plain" }
+        $name = if ($old) { $leaf -replace '^Deepcus-Setup-', 'Nook-Setup-' } else { $leaf }
         if ($have -contains $name) { Write-Host "already there $name"; continue }
-        Invoke-RestMethod -Method Post -Uri "$upload`?name=$name" -Headers $h -InFile (Join-Path $root $f) -ContentType $type -TimeoutSec 1800 | Out-Null
+        Invoke-RestMethod -Method Post -Uri "$upload`?name=$name" -Headers $h -InFile (Join-Path $root $f) -ContentType $type -TimeoutSec 3600 | Out-Null
         Write-Host "uploaded $name"
     }
 }

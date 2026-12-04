@@ -1,0 +1,124 @@
+/* ---------- Chat tab (1.8): chats left, one calm conversation in the middle ---------- */
+.chat{display:flex;gap:40px;height:100%;padding-top:4px}
+.clist{width:260px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;padding-bottom:20px}
+.clist .nnew{margin-top:0}
+.citems{flex:1;overflow:auto;min-height:0;margin:6px -4px 0;padding:0 4px}
+.cnone{padding:10px 4px;font-size:13px;color:var(--fg3)}
+.citem{position:relative;display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-radius:9px;cursor:pointer}
+.citem:hover{background:rgba(255,255,255,.05)}
+.citem.on{background:rgba(255,255,255,.08)}
+.citem .ct{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.86)}
+.citem.on .ct{color:#fff;font-weight:500}
+.citem .cd{font-size:11px;color:var(--fg3);flex-shrink:0}
+.cdel{display:none;width:24px;height:24px;border-radius:6px;place-items:center;color:var(--fg3);flex-shrink:0;margin-right:-6px}
+.cdel:hover{color:#fff;background:rgba(255,255,255,.08)}
+.cdel.armed{display:grid;width:auto;padding:0 8px;font-size:11.5px;font-weight:600;color:#fff;background:var(--red)}
+.citem:hover .cdel{display:grid}.citem:hover .cd{display:none}
+
+.cmain{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.cscroll{flex:1;overflow-y:auto;min-height:0;scrollbar-gutter:stable both-edges}
+.cthread{max-width:740px;margin:0 auto;padding:6px 8px 28px}
+.cdock{width:100%;max-width:740px;margin:0 auto;padding:0 8px 14px}
+
+/* composer */
+.ccomp{background:#212123;border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:12px 10px 8px 16px;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);transition:border-color .2s}
+.ccomp:focus-within{border-color:rgba(255,255,255,.16)}
+#cin{display:block;width:100%;resize:none;background:none;border:0;outline:0;color:var(--fg);font:inherit;font-size:15px;
+  line-height:1.5;max-height:220px;padding:2px 6px 2px 0}
+.crow{display:flex;align-items:center;gap:4px;margin:8px 0 0 -8px}
+.cico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--fg2);transition:background .15s,color .15s}
+.cico:hover{background:rgba(255,255,255,.07);color:#fff}
+.cpill{height:32px;padding:0 12px 0 10px;border-radius:16px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg2);
+  border:1px solid rgba(255,255,255,.1);transition:background .15s,color .15s,border-color .15s}
+.cpill:hover{color:#fff}
+.cpill.on{color:#fff;background:rgba(255,255,255,.1);border-color:transparent}
+.cspace{flex:1}
+.cstat{font-size:12px;color:var(--fg3);margin-right:8px}
+.csend{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);color:rgba(255,255,255,.45);
+  transition:background .18s,color .18s,transform .12s}
+.csend.ready,.csend.busy{background:#fff;color:#161618}
+.csend:active{transform:scale(.92)}
+.cfoot{text-align:center;font-size:11.5px;color:var(--fg3);margin-top:9px}
+.cimgs{display:none;gap:8px;margin:0 0 10px;flex-wrap:wrap}.cimgs.on{display:flex}
+.cimg{position:relative;width:64px;height:64px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.1);animation:cpop .18s cubic-bezier(.32,.72,0,1)}
+.cimg img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.cimg button{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(20,20,22,.8);color:#fff;backdrop-filter:blur(6px)}
+
+/* messages */
+.cm{margin:0 0 28px}
+.cm.user{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.cbub{max-width:78%;background:rgba(255,255,255,.08);padding:10px 16px;border-radius:20px;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.cpics{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.cpics img{max-width:280px;max-height:220px;min-width:60px;min-height:60px;border-radius:16px;object-fit:cover;cursor:zoom-in;background:rgba(255,255,255,.05)}
+.cm.live{animation:cfade .25s ease-out}
+.cmd{font-size:15px;line-height:1.68;color:rgba(255,255,255,.92);overflow-wrap:anywhere}
+.cmd>:first-child{margin-top:0}
+.cmd p{margin:0 0 12px}
+.cmd>:last-child,.cmd li>:last-child{margin-bottom:0}
+.cmd h2,.cmd h3,.cmd h4{font-weight:650;letter-spacing:-.01em;margin:22px 0 8px;line-height:1.35}
+.cmd h2{font-size:18px}.cmd h3{font-size:16px}.cmd h4{font-size:15px}
+.cmd ul,.cmd ol{margin:0 0 12px;padding-left:24px}
+.cmd li{margin:5px 0;padding-left:2px}
+.cmd li::marker{color:var(--fg3)}
+.cmd b{font-weight:650;color:#fff}
+.cmd code{font-family:"Cascadia Code",Consolas,monospace;font-size:13px;background:rgba(255,255,255,.08);padding:1.5px 5px;border-radius:5px}
+.cmd blockquote{border-left:2px solid rgba(255,255,255,.18);margin:0 0 12px;padding:1px 0 1px 14px;color:var(--fg2)}
+.cmd hr{border:0;border-top:1px solid rgba(255,255,255,.08);margin:20px 0}
+.clink{text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
+.ccode{margin:10px 0 14px;border-radius:12px;background:#0E0E0F;border:1px solid rgba(255,255,255,.07);overflow:hidden}
+.ccbar{display:flex;justify-content:space-between;align-items:center;height:32px;padding:0 8px 0 14px;font-size:11.5px;color:var(--fg3);
+  border-bottom:1px solid rgba(255,255,255,.05)}
+.ccbar button{font-size:11.5px;color:var(--fg2);padding:3px 8px;border-radius:6px}
+.ccbar button:hover{color:#fff;background:rgba(255,255,255,.07)}
+.ccode pre{margin:0;padding:12px 14px;overflow-x:auto}
+.ccode pre::-webkit-scrollbar{height:6px}.ccode pre::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:3px}.ccode pre::-webkit-scrollbar-track{background:none}
+.cmd .clip{margin-top:8px}
+.ccode code{background:none;padding:0;font-size:13px;line-height:1.6;color:#E6E6E8;white-space:pre}
+.ctable{overflow-x:auto;margin:4px 0 14px}
+.ctable table{border-collapse:collapse;font-size:13.5px;line-height:1.45}
+.ctable th,.ctable td{padding:7px 18px 7px 0;border-bottom:1px solid rgba(255,255,255,.07);text-align:left;vertical-align:top}
+.ctable th{color:var(--fg2);font-weight:600}
+.cacts{display:flex;gap:2px;margin:8px 0 0 -8px;opacity:0;transition:opacity .15s}
+.cm.ai:hover .cacts,.cacts.on{opacity:1}
+.cacts button{font-size:12px;color:var(--fg3);padding:4px 8px;border-radius:7px}
+.cacts button:hover{color:#fff;background:rgba(255,255,255,.06)}
+.cthink{margin:0 0 12px;font-size:13px;color:var(--fg3)}
+.cthink summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;user-select:none}
+.cthink summary::-webkit-details-marker{display:none}
+.cthink summary::after{content:'';width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg);transition:transform .2s;margin-left:2px}
+.cthink[open] summary::after{transform:rotate(45deg)}
+.cthink summary:hover{color:var(--fg2)}
+.cthtext{margin-top:8px;padding-left:12px;border-left:2px solid rgba(255,255,255,.1);white-space:pre-wrap;line-height:1.55;max-height:300px;overflow:auto}
+.ctools{display:flex;flex-direction:column;gap:5px;margin:0 0 12px}
+.ctool{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fg3)}
+.ctool svg{flex-shrink:0}
+.cshimmer{background:linear-gradient(90deg,rgba(255,255,255,.35) 0%,rgba(255,255,255,.9) 50%,rgba(255,255,255,.35) 100%);
+  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:cshim 1.6s linear infinite}
+.ccaret{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-left:5px;vertical-align:1px;animation:cpulse 1s ease-in-out infinite}
+.cerr{color:var(--red);font-size:13.5px;margin-top:4px}
+
+/* empty chat */
+.cempty{padding-top:15vh;text-align:center;animation:cfade .3s ease-out}
+.chello{font-size:28px;font-weight:650;letter-spacing:-.025em}
+.csub{max-width:470px;margin:10px auto 0;font-size:14px;color:var(--fg2);line-height:1.55}
+.csugg{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:26px auto 0;max-width:520px}
+.csugg button{height:34px;padding:0 15px;border-radius:17px;border:1px solid rgba(255,255,255,.1);font-size:13px;color:var(--fg2);transition:all .15s}
+.csugg button:hover{color:#fff;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+.caioff{margin-top:24px;font-size:13px;color:var(--fg2);display:flex;gap:12px;justify-content:center;align-items:center;min-height:30px}
+.caioff:empty{display:none}
+.caioff button{height:30px;padding:0 14px;border-radius:15px;background:#fff;color:#161618;font-weight:600;font-size:12.5px}
+
+.cdrop{position:absolute;inset:0 0 14px;display:none;place-items:center;border:1.5px dashed rgba(255,255,255,.25);border-radius:20px;
+  background:rgba(22,22,24,.86);font-size:15px;color:var(--fg2);pointer-events:none}
+.cmain.dropping .cdrop{display:grid}
+#cview{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.84);display:grid;place-items:center;cursor:zoom-out;animation:cfade .18s ease-out}
+#cview img{max-width:92vw;max-height:90vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+
+@keyframes cfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes cpop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@keyframes cshim{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes cpulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.cm.live,.cempty,.cimg,#cview{animation:none}.cshimmer{animation:none;color:var(--fg2);background:none}.ccaret{animation:none}}

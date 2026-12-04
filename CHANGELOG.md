@@ -2,6 +2,18 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.8.0 (2026-12-04)
+
+A new **Chat** tab: your own assistant that runs on this PC with the local Qwen model. It works with no internet, and nothing you type or paste leaves your computer.
+
+- **Ask anything.** Replies stream in as they are written, with clean formatting: steps, tables, and code blocks with a Copy button.
+- **Send pictures.** Paste a screenshot (Ctrl V), drop it in, or use the clip button, up to 4 per message. Ask what an error means and get the fix step by step.
+- **Think mode.** Turn on Think for hard problems: it reasons first (you can open what it thought), then answers.
+- **It knows your day.** It can read your tasks, focus time, work log and notes, and it can add tasks (even "tomorrow at 10"), mark them done, start a focus timer or save something as a note. A small line shows each thing it did.
+- Chats are kept on the left and named for you. Stop a reply with Esc, retry an answer, delete a chat with two clicks. Ctrl N starts a new one.
+- If the local AI is off, Chat says so and a **Start it** button starts it for you.
+- While you chat, the background work log waits, so answers come faster.
+
 ## 1.7.0 (2026-12-04)
 
 Deepcus now has a coach. It runs on the free Qwen model on your own PC (Ollama), so nothing leaves your computer. If Ollama is off, the nudges still work and the rest waits.

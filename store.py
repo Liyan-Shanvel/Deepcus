@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS vision(
 CREATE TABLE IF NOT EXISTS journal(
   id INTEGER PRIMARY KEY, day TEXT NOT NULL, start_ts REAL NOT NULL, end_ts REAL NOT NULL,
   text TEXT NOT NULL, task_id INTEGER, secs REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS chat(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_msg(
+  id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL DEFAULT '',
+  thinking TEXT NOT NULL DEFAULT '', images TEXT NOT NULL DEFAULT '[]', tools TEXT NOT NULL DEFAULT '[]',
+  secs REAL NOT NULL DEFAULT 0, ts REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_msg_chat ON chat_msg(chat_id, id);
+CREATE TABLE IF NOT EXISTS chat_img(id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS note(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
   text TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
@@ -1250,6 +1258,61 @@ class Store:
 
     def delete_note(self, nid):
         self._q("DELETE FROM note WHERE id=?", (nid,))
+
+    # ---------- chat (1.8): talk to the local AI; pictures kept here as JPEG base64 ----------
+    def chats(self):
+        return self._all("SELECT c.id, c.title, c.updated, (SELECT count(*) FROM chat_msg m WHERE m.chat_id=c.id) AS n "
+                         "FROM chat c ORDER BY c.updated DESC, c.id DESC")
+
+    def chat(self, cid):
+        r = self._all("SELECT * FROM chat WHERE id=?", (cid,))
+        if not r:
+            raise KeyError(f"no chat {cid}")
+        msgs = self._all("SELECT * FROM chat_msg WHERE chat_id=? ORDER BY id", (cid,))
+        for m in msgs:
+            m["images"], m["tools"] = json.loads(m["images"]), json.loads(m["tools"])
+        return {**r[0], "messages": msgs}
+
+    def add_chat(self, title=""):
+        now = self.clock()
+        with self.lock:
+            cur = self.db.execute("INSERT INTO chat(title, created, updated) VALUES(?,?,?)", (str(title)[:120], now, now))
+            self.db.commit()
+            return cur.lastrowid
+
+    def rename_chat(self, cid, title):
+        self._q("UPDATE chat SET title=? WHERE id=?", (str(title or "").strip()[:120], cid))
+
+    def delete_chat(self, cid):
+        with self.lock:
+            imgs = [i for (m,) in self.db.execute("SELECT images FROM chat_msg WHERE chat_id=?", (cid,))
+                    for i in json.loads(m)]
+            self.db.execute("DELETE FROM chat_msg WHERE chat_id=?", (cid,))
+            self.db.execute("DELETE FROM chat WHERE id=?", (cid,))
+            self.db.executemany("DELETE FROM chat_img WHERE id=?", [(i,) for i in imgs])
+            self.db.commit()
+
+    def add_chat_msg(self, cid, role, content="", thinking="", images=(), tools=(), secs=0):
+        now = self.clock()
+        with self.lock:
+            cur = self.db.execute("INSERT INTO chat_msg(chat_id, role, content, thinking, images, tools, secs, ts) "
+                                  "VALUES(?,?,?,?,?,?,?,?)", (cid, role, str(content), str(thinking),
+                                                              json.dumps(list(images)), json.dumps(list(tools)), secs, now))
+            self.db.execute("UPDATE chat SET updated=? WHERE id=?", (now, cid))
+            self.db.commit()
+            return cur.lastrowid
+
+    def delete_chat_msg(self, mid):
+        self._q("DELETE FROM chat_msg WHERE id=?", (mid,))
+
+    def save_chat_img(self, b64):
+        iid = secrets.token_hex(8)
+        self._q("INSERT INTO chat_img(id, data) VALUES(?,?)", (iid, b64))
+        return iid
+
+    def chat_img(self, iid):
+        r = self._all("SELECT data FROM chat_img WHERE id=?", (iid,))
+        return r[0]["data"] if r else None
 
     def vision(self):
         rows = self._all("SELECT * FROM vision ORDER BY pos, id")

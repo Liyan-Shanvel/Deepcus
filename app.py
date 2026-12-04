@@ -23,6 +23,7 @@ from store import Store, min_of  # noqa: E402
 import tracker  # noqa: E402
 import sorter  # noqa: E402
 import coach  # noqa: E402
+import assistant  # noqa: E402
 import account  # noqa: E402
 import calls  # noqa: E402
 import agent_api  # noqa: E402
@@ -90,6 +91,7 @@ class Api:
         self._s = store
         self._acct = acct
         self._upd = upd
+        self._chat = assistant.Assistant(store)
 
     # self-update (updater.py)
     def update_status(self):
@@ -231,6 +233,46 @@ class Api:
 
     def ai_status(self):
         return {"up": sorter.up(), "model": sorter.MODEL}
+
+    # chat with the local AI (assistant.py)
+    def chat_data(self, cid=None):
+        s, chat = self._s, None
+        if cid:
+            try:
+                chat = s.chat(int(cid))
+            except KeyError:
+                chat = None
+        return {"today": s.today(), "chats": s.chats(), "chat": chat, "settings": s.settings()}
+
+    def chat_ai(self):
+        return self._chat.status()
+
+    def chat_start_ai(self):
+        return self._chat.start_ollama()
+
+    def chat_send(self, cid=None, text="", images=None, think=False):
+        return self._chat.send(int(cid) if cid else None, text, images or [], think)
+
+    def chat_retry(self, cid):
+        return self._chat.retry(int(cid))
+
+    def chat_poll(self, job):
+        return self._chat.poll(job)
+
+    def chat_stop(self, job):
+        return self._chat.stop(job)
+
+    def chat_image(self, iid):
+        d = self._s.chat_img(iid)
+        return "data:image/jpeg;base64," + d if d else None
+
+    def chat_rename(self, cid, title):
+        self._s.rename_chat(int(cid), title)
+        return True
+
+    def chat_delete(self, cid):
+        self._s.delete_chat(int(cid))
+        return True
 
     # habits
     def habits_data(self):
@@ -651,7 +693,9 @@ def ai_loop(store, every=120, wait_down=600):
         pause = every
         try:
             st = store.settings()
-            if st["tracking"]:
+            if assistant.recently_active():          # you're chatting: the model is yours, the log can wait
+                pause = 60
+            elif st["tracking"]:
                 store.refile_by_rules(st["rules"], tracker.rule_cat)
                 names = store.unsorted_apps(st["rules"], tracker.rule_cat)
                 if names:
