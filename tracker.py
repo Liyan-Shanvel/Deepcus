@@ -80,11 +80,17 @@ def _word(pattern):
     return re.compile(r"(?<![a-z0-9])" + re.escape(pattern.lower()) + r"(?![a-z0-9])")
 
 
-def classify(exe, title, rules):
-    """(app, category). Rules match the app name with word edges; first match wins; else other."""
-    app = app_name(exe, title)
+def rule_cat(app, rules):
+    """The category a rule gives this app name (word edges, first match wins), or None if no rule knows it."""
     low = app.lower()
     for pattern, cat in rules:
         if cat in ("focus", "distracted", "other") and _word(pattern).search(low):
-            return app, cat
-    return app, "other"
+            return cat
+    return None
+
+
+def classify(exe, title, rules, ai=None):
+    """(app, category). Your rules first; then what the local AI decided for that name (ai: name -> cat); else other."""
+    app = app_name(exe, title)
+    cat = rule_cat(app, rules)
+    return app, cat or (ai or {}).get(app.lower(), "other")

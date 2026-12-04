@@ -82,7 +82,11 @@ DEFAULT_RULES = [
     ["notion", "focus"], ["obsidian", "focus"], ["gmail", "focus"], ["mail", "focus"],
     ["google docs", "focus"], ["google sheets", "focus"], ["excel", "focus"],
     ["paper", "focus"], ["plusvibe", "focus"],
+    ["chatgpt", "focus"], ["gemini", "focus"], ["grok", "focus"], ["perplexity", "focus"],
+    ["github", "focus"], ["linkedin", "focus"], ["deepcus", "focus"], ["cursor", "focus"], ["figma", "focus"],
 ]
+AUTO_BLOCK = 600   # this many seconds of work apps in one stretch count as focus, timer or not
+AUTO_GAP = 120     # breaks this short don't end a stretch
 DEFAULTS = {"focus": 25, "short": 5, "long": 15, "goal_min": 180,
             "tracking": True, "sound": True, "sounds": True, "rules": DEFAULT_RULES,
             "sound_pick": dict(sounds.DEFAULT),
@@ -502,7 +506,11 @@ class Store:
             return self.timer_state()
 
     def focused(self, day):
-        """Focus minutes on a day, including the stretch running right now."""
+        """Focus minutes on a day: the timer's, plus real work the tracker saw while the timer was off."""
+        return self.timer_focused(day) + self.auto_by_day(day, day).get(day, 0.0)
+
+    def timer_focused(self, day):
+        """Focus minutes from the timer on a day, including the stretch running right now."""
         secs = self._all("SELECT COALESCE(SUM(end_ts-start_ts),0) s FROM session "
                          "WHERE day=? AND kind='focus'", (day,))[0]["s"]
         t = self._timer()
@@ -516,8 +524,91 @@ class Store:
             "GROUP BY day", (a, b))}
         today = self.today()
         if a <= today <= b:
-            out[today] = self.focused(today)
+            out[today] = self.timer_focused(today)
+        for day, m in self.auto_by_day(a, b).items():
+            out[day] = out.get(day, 0.0) + m
         return out
+
+    def _timer_spans(self, a, b):
+        spans = {}
+        for r in self._all("SELECT day,start_ts,end_ts FROM session WHERE kind='focus' AND day BETWEEN ? AND ?", (a, b)):
+            spans.setdefault(r["day"], []).append((r["start_ts"], r["end_ts"]))
+        t = self._timer()
+        if t["running"] and t["mode"] == "focus" and t["seg_start"]:
+            spans.setdefault(day_of(t["seg_start"]), []).append((t["seg_start"], min(self.clock(), t["end"])))
+        return spans
+
+    def auto_by_day(self, a, b):
+        """Minutes of work the tracker saw with the timer off. Only stretches of work apps of 10+ minutes
+        count (breaks up to 2 min don't end one); only the work time inside them counts, not the breaks;
+        anything already counted by the timer is left out, so nothing counts twice."""
+        if not self.settings()["tracking"]:
+            return {}
+        rows = {}
+        for r in self._all("SELECT day,start_ts,end_ts FROM track WHERE category='focus' AND day BETWEEN ? AND ? "
+                           "ORDER BY start_ts", (a, b)):
+            rows.setdefault(r["day"], []).append((r["start_ts"], r["end_ts"]))
+        if not rows:
+            return {}
+        spans, out = self._timer_spans(a, b), {}
+        for day, items in rows.items():
+            blocks = []
+            for st, en in items:
+                if blocks and st - blocks[-1][1] <= AUTO_GAP:
+                    blocks[-1][1] = max(blocks[-1][1], en)
+                    blocks[-1][2].append((st, en))
+                else:
+                    blocks.append([st, en, [(st, en)]])
+            secs = 0.0
+            for st, en, parts in blocks:
+                if en - st < AUTO_BLOCK:
+                    continue
+                for ps, pe in parts:
+                    secs += max(0.0, (pe - ps) - sum(max(0.0, min(pe, te) - max(ps, ts))
+                                                     for ts, te in spans.get(day, [])))
+            if secs >= 60:
+                out[day] = secs / 60
+        return out
+
+    # ---------- local AI sorting of apps the rules don't know ----------
+    def ai_cats(self):
+        return self._get("ai_sort", {}) or {}
+
+    def unsorted_apps(self, rules, rule_cat, days=7, min_secs=60, limit=25):
+        """Names the tracker filed as other, that no rule knows and the AI hasn't seen, longest first."""
+        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
+        known = self.ai_cats()
+        out = []
+        for r in self._all("SELECT app, SUM(end_ts-start_ts) s FROM track WHERE category='other' AND day>=? "
+                           "GROUP BY app HAVING s>=? ORDER BY s DESC", (since, min_secs)):
+            if r["app"].lower() not in known and rule_cat(r["app"], rules) is None:
+                out.append(r["app"])
+            if len(out) >= limit:
+                break
+        return out
+
+    def refile_by_rules(self, rules, rule_cat, days=7):
+        """Time filed as other last week whose name a rule now knows (a new rule, or a new default) gets that rule's category."""
+        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
+        with self.lock:
+            for r in self._all("SELECT DISTINCT app FROM track WHERE category='other' AND day>=?", (since,)):
+                cat = rule_cat(r["app"], rules)
+                if cat in ("focus", "distracted"):
+                    self._q("UPDATE track SET category=? WHERE category='other' AND app=? AND day>=?",
+                            (cat, r["app"], since))
+
+    def set_ai_cats(self, found, days=7):
+        """Save what the AI decided, and re-file the last week's 'other' time for those names."""
+        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
+        with self.lock:
+            known = self.ai_cats()
+            for name, cat in found.items():
+                if cat in ("focus", "distracted", "other"):
+                    known[name.lower()] = cat
+                    if cat != "other":
+                        self._q("UPDATE track SET category=? WHERE category='other' AND lower(app)=? AND day>=?",
+                                (cat, name.lower(), since))
+            self._set("ai_sort", known)
 
     # ---------- auto tracking ----------
     def track_sample(self, app, label, category, ts=None, gap=20):
@@ -924,6 +1015,9 @@ class Store:
                 title, goal_id = (task[0]["title"], task[0]["goal_id"]) if task else (None, None)
                 if mine(title, t.get("label"), goal_id):
                     add(day_of(t["seg_start"]), max(0.0, min(self.clock(), t["end"]) - t["seg_start"]) / 3600)
+            if src == "focus_all":                  # work seen without the timer counts too
+                for day, m in self.auto_by_day("2000-01-01", self.today()).items():
+                    add(day, m / 60)
         elif src == "calendar":
             today, now = self.today(), min_of(self.clock())
             hidden = set(self._get("hidden_events", []))

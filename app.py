@@ -20,6 +20,7 @@ if __name__ == "__main__" and "--bar" in sys.argv:     # the taskbar bar: light,
     sys.exit(0)
 from store import Store  # noqa: E402
 import tracker  # noqa: E402
+import sorter  # noqa: E402
 import account  # noqa: E402
 import calls  # noqa: E402
 import agent_api  # noqa: E402
@@ -577,7 +578,7 @@ def track_loop(store, every=5, idle_after=120):
             if st["tracking"] and tracker.idle_seconds() < idle_after:
                 fg = tracker.foreground()
                 if fg and fg[0] and fg[0].lower() not in tracker.SKIP:
-                    app, cat = tracker.classify(fg[0], fg[1], st["rules"])
+                    app, cat = tracker.classify(fg[0], fg[1], st["rules"], store.ai_cats())
                     label = app
                     if t["running"] and t["mode"] == "focus" and t["task_id"] and cat != "distracted":
                         try:
@@ -590,6 +591,28 @@ def track_loop(store, every=5, idle_after=120):
         except Exception:
             log_error("track_loop")
         time.sleep(every)
+
+
+def sort_loop(store, every=120, wait_down=600):
+    """Every 2 min: ask the local AI about names the rules don't know. Ollama off = try again in 10 min."""
+    time.sleep(30)
+    while True:
+        pause = every
+        try:
+            st = store.settings()
+            if st["tracking"]:
+                store.refile_by_rules(st["rules"], tracker.rule_cat)
+            names = store.unsorted_apps(st["rules"], tracker.rule_cat) if st["tracking"] else []
+            if names:
+                found = sorter.ask(names)
+                found.update({n: "other" for n in names if n not in found} if found else {})
+                store.set_ai_cats(found)
+        except OSError:
+            pause = wait_down
+        except Exception:
+            log_error("sort_loop")
+            pause = wait_down
+        time.sleep(pause)
 
 
 SHOW_EVENT = "FocusOS_Show_Window"
@@ -630,6 +653,7 @@ def main():
     store.on_sound = sounds.play
     acct = account.Account(store, DATA)
     threading.Thread(target=track_loop, args=(store,), daemon=True).start()
+    threading.Thread(target=sort_loop, args=(store,), daemon=True).start()
     threading.Thread(target=account.sync_loop, args=(acct,), daemon=True).start()
     threading.Thread(target=calls.sync_loop, args=(store,), daemon=True).start()
     agent_api.serve(store, DATA, VERSION, log_error)   # local API for Claude / bots (127.0.0.1 + token)

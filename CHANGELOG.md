@@ -2,6 +2,12 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.6.0 (2026-12-04)
+
+- **Work counts as focus, timer or not.** When Deepcus sees you working (code, docs, email, job sites, AI tools) for 10 minutes or more in a row, that time now counts toward your focus goal, Progress and goals. Short breaks of up to 2 minutes don't break a stretch, but they don't count either. Time the timer already counted is never counted twice.
+- **Smarter sorting with free local AI.** Sites and apps Deepcus doesn't know are sorted by a Qwen model running on your own PC (Ollama), so nothing leaves your computer. If Ollama isn't running, it just waits. Your own rules in Settings always win.
+- ChatGPT, Gemini, Grok, Perplexity, GitHub, LinkedIn, Cursor, Figma and Deepcus now count as work, and the last week's time for them is fixed too.
+
 ## 1.5.2 (2026-12-04)
 
 - **The pop-up waits until you finish selecting**, like Notion. Let go of the mouse and it glides in; click away and it fades out.
