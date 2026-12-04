@@ -2,6 +2,17 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.5.0 (2026-12-04)
+
+- **Notes now work like Notion.** Type `/` for a menu of blocks: headings, to-do list, bullets, numbers, toggle list, quote, callout, code and divider.
+- **Highlight text and a bar pops up:** turn into, fix spacing, bold, italic, underline, strike, inline code, link, colour, bigger and smaller text.
+- **Move blocks around.** Hover a line to see `+` (add a block) and `⋮⋮` (drag to move it, click for a menu: turn into, colour, duplicate, move, copy, delete).
+- **Markdown as you type:** `#` `##` `###`, `-`, `1.`, `[]`, `>` toggle, `"` quote, three backticks for code, `---` divider, plus `**bold**`, `*italic*`, `` `code` `` and `~strike~`.
+- **Code blocks you can copy.** Paste from the terminal or an email draft and it keeps its spacing, in its own box with a Copy button.
+- **Fix spacing** (`Ctrl+Alt+M`): tidies text copied from a terminal: double spaces, odd indents, lines cut mid-sentence. Uses AI (OpenRouter) when a key is set, else a built-in clean-up.
+- **Page options** (`⋯` top right): Default, Serif or Mono font, small text, full width, and a list of every keyboard shortcut (`Ctrl+Shift+/`).
+- **Notion's shortcuts:** `Ctrl+Alt+0` to `9` turn a block into text, headings, lists, toggle, code or quote; `Ctrl+E` inline code; `Ctrl+Shift+S` strike; `Ctrl+Shift+H` colour; `Ctrl+D` duplicate; `Ctrl+Shift+↑/↓` move; `Ctrl+Enter` tick a to-do or open a toggle; `Ctrl+Shift+.` / `,` text size.
+
 ## 1.4.1 (2026-11-17)
 
 - **New look: the Deepcus logo is now "steps".** Warm ember blocks stacking up, one for each focus session. You see it on the taskbar, the Start menu, the tray and the sign-in screen.

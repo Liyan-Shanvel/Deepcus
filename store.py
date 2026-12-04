@@ -85,7 +85,8 @@ DEFAULT_RULES = [
 ]
 DEFAULTS = {"focus": 25, "short": 5, "long": 15, "goal_min": 180,
             "tracking": True, "sound": True, "sounds": True, "rules": DEFAULT_RULES,
-            "sound_pick": dict(sounds.DEFAULT)}
+            "sound_pick": dict(sounds.DEFAULT),
+            "note_page": {"font": "sans", "small": False, "wide": False}}
 # "sound" was the old rain switch (removed); "sounds" = the finish / tick sounds.
 MODES = ("focus", "short", "long")
 
@@ -191,6 +192,10 @@ class Store:
             v = {m: (v or {}).get(m, sounds.DEFAULT[m]) for m in sounds.MOMENTS}
             if any(x != "off" and not sounds.known(x) for x in v.values()):
                 raise ValueError("unknown sound")
+        if k == "note_page":
+            v = v if isinstance(v, dict) else {}
+            v = {"font": v.get("font") if v.get("font") in ("sans", "serif", "mono") else "sans",
+                 "small": bool(v.get("small")), "wide": bool(v.get("wide"))}
         if k == "rules":
             clean = []
             for name, cat in v:

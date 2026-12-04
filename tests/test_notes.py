@@ -115,3 +115,62 @@ def test_bar_watches_the_window_from_outside():
     assert callable(bar.app_watch) and callable(bar.find_app_window)
     src = open(os.path.join(HERE, "bar.py"), encoding="utf-8").read()
     assert "target=app_watch" in src
+
+
+# ---------- 1.5: Notion-style page ----------
+def test_note_page_setting_is_cleaned(st):
+    assert st.settings()["note_page"] == {"font": "sans", "small": False, "wide": False}
+    s = st.set_setting("note_page", {"font": "mono", "small": 1, "wide": True, "evil": "x"})
+    assert s["note_page"] == {"font": "mono", "small": True, "wide": True}
+    assert st.set_setting("note_page", {"font": "comic"})["note_page"]["font"] == "sans"
+
+
+def test_openrouter_key_env_wins_then_saved(st, monkeypatch):
+    a = Api(st)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert a.notes_data()["note_spacing_ai"] is False
+    with pytest.raises(ValueError):
+        a.set_openrouter_key("not-a-key")
+    a.set_openrouter_key("sk-or-v1-" + "a" * 40)
+    assert a.notes_data()["note_spacing_ai"] is True
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-env")
+    assert a._openrouter_key() == "sk-or-env"
+
+
+def test_ai_spacing_refuses_word_changes(st, monkeypatch):
+    """The AI may only change whitespace: a reply with other words is refused."""
+    a = Api(st)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+
+    class Resp:
+        status = 200
+
+        def __init__(self, body):
+            self.body = body
+
+        def read(self, *_):
+            import json
+            return json.dumps({"choices": [{"message": {"content": self.body}}]}).encode()
+
+    class Conn:
+        reply = ""
+
+        def __init__(self, *a, **k):
+            pass
+
+        def request(self, *a, **k):
+            pass
+
+        def getresponse(self):
+            return Resp(Conn.reply)
+
+        def close(self):
+            pass
+
+    import http.client
+    monkeypatch.setattr(http.client, "HTTPSConnection", Conn)
+    Conn.reply = "hello world\nnext line"
+    assert a.fix_note_spacing("hello    world\n   next   line") == "hello world\nnext line"
+    Conn.reply = "hello there world"
+    with pytest.raises(ValueError):
+        a.fix_note_spacing("hello    world")
