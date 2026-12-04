@@ -25,17 +25,42 @@ SYSTEM = (
 )
 
 
+def chat(system, user, timeout=120, temperature=0.0):
+    """One reply from the local model. Raises OSError if it can't be reached."""
+    body = {"model": MODEL, "temperature": temperature, "reasoning_effort": "none",
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        text = json.loads(r.read())["choices"][0]["message"]["content"] or ""
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+
+def chat_json(system, user, timeout=120, temperature=0.0):
+    """The first JSON object in the model's reply, or {}."""
+    m = re.search(r"\{.*\}", chat(system, user, timeout, temperature), re.S)
+    if not m:
+        return {}
+    try:
+        out = json.loads(m.group(0))
+    except ValueError:
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
+def up(timeout=2):
+    """True when the local model server answers."""
+    try:
+        with urllib.request.urlopen(URL.split("/v1/")[0] + "/api/tags", timeout=timeout) as r:
+            return any(m.get("name") == MODEL or m.get("model") == MODEL for m in json.loads(r.read()).get("models", []))
+    except (OSError, ValueError):
+        return False
+
+
 def ask(names, timeout=120):
     """{name: category} for the names the model answered. Raises OSError if the model can't be reached."""
     if not names:
         return {}
-    body = {"model": MODEL, "temperature": 0, "reasoning_effort": "none",
-            "messages": [{"role": "system", "content": SYSTEM},
-                         {"role": "user", "content": json.dumps({"items": names}, ensure_ascii=False)}]}
-    req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        text = json.loads(r.read())["choices"][0]["message"]["content"] or ""
-    return parse(text, names)
+    return parse(chat(SYSTEM, json.dumps({"items": names}, ensure_ascii=False), timeout), names)
 
 
 def parse(text, names):

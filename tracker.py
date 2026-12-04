@@ -1,5 +1,6 @@
 """Which window is in front, and is anyone at the keyboard. Windows only, no extra packages.
-Nothing leaves this PC: only the app name (or site name for a browser) is stored, never the title."""
+Nothing leaves this PC. The app or site name sorts the time; the window title is kept on this PC for the
+work log the local AI writes."""
 import ctypes
 import ctypes.wintypes as w
 import os
@@ -28,6 +29,11 @@ def idle_seconds():
     if not user32.GetLastInputInfo(ctypes.byref(li)):
         return 0.0
     return ((kernel32.GetTickCount() - li.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
+def front_hwnd():
+    """The window in front, as a number (0 = none). Used to bring you back to it."""
+    return int(user32.GetForegroundWindow() or 0)
 
 
 def foreground():

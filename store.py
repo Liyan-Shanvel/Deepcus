@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS vision(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, file TEXT, text TEXT NOT NULL DEFAULT '',
   caption TEXT NOT NULL DEFAULT '', goal_id INTEGER, wide INTEGER NOT NULL DEFAULT 0,
   pos REAL NOT NULL DEFAULT 0, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS journal(
+  id INTEGER PRIMARY KEY, day TEXT NOT NULL, start_ts REAL NOT NULL, end_ts REAL NOT NULL,
+  text TEXT NOT NULL, task_id INTEGER, secs REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS note(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
   text TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
@@ -88,7 +91,7 @@ DEFAULT_RULES = [
 AUTO_BLOCK = 600   # this many seconds of work apps in one stretch count as focus, timer or not
 AUTO_GAP = 120     # breaks this short don't end a stretch
 DEFAULTS = {"focus": 25, "short": 5, "long": 15, "goal_min": 180,
-            "tracking": True, "sound": True, "sounds": True, "rules": DEFAULT_RULES,
+            "tracking": True, "sound": True, "sounds": True, "rules": DEFAULT_RULES, "nudges": True,
             "sound_pick": dict(sounds.DEFAULT),
             "note_page": {"font": "sans", "small": False, "wide": False}}
 # "sound" was the old rain switch (removed); "sounds" = the finish / tick sounds.
@@ -126,6 +129,9 @@ class Store:
             self.db.commit()
         if "notes" not in cols:                     # the task's description: what to do, for him or an agent
             self.db.execute("ALTER TABLE task ADD COLUMN notes TEXT")
+            self.db.commit()
+        if "title" not in {r[1] for r in self.db.execute("PRAGMA table_info(track)")}:
+            self.db.execute("ALTER TABLE track ADD COLUMN title TEXT NOT NULL DEFAULT ''")   # 1.7: for the work log
             self.db.commit()
         if "label" not in {r[1] for r in self.db.execute("PRAGMA table_info(session)")}:
             self.db.execute("ALTER TABLE session ADD COLUMN label TEXT")   # name of a no-task focus
@@ -190,7 +196,7 @@ class Store:
             v = int(v)
             if not 1 <= v <= 600:
                 raise ValueError("minutes must be 1-600")
-        if k in ("tracking", "sound", "sounds"):
+        if k in ("tracking", "sound", "sounds", "nudges"):
             v = bool(v)
         if k == "sound_pick":
             v = {m: (v or {}).get(m, sounds.DEFAULT[m]) for m in sounds.MOMENTS}
@@ -611,8 +617,10 @@ class Store:
             self._set("ai_sort", known)
 
     # ---------- auto tracking ----------
-    def track_sample(self, app, label, category, ts=None, gap=20):
-        """One look at the foreground window. Same thing as last time -> stretch it; else start new."""
+    def track_sample(self, app, label, category, ts=None, gap=20, title=""):
+        """One look at the foreground window. Same thing as last time -> stretch it; else start new.
+        The window title is kept on this PC only, for the work log the local AI writes."""
+        title = (title or "")[:140]
         ts = ts if ts is not None else self.clock()
         day = day_of(ts)
         with self.lock:
@@ -620,12 +628,12 @@ class Store:
             start = ts
             if last and last[0]["day"] == day and 0 <= ts - last[0]["end_ts"] <= gap:
                 L = last[0]
-                if (L["app"], L["label"], L["category"]) == (app, label, category):
+                if (L["app"], L["label"], L["category"], L["title"]) == (app, label, category, title):
                     self._q("UPDATE track SET end_ts=? WHERE id=?", (ts, L["id"]))
                     return
                 start = L["end_ts"]
-            self._q("INSERT INTO track(day,start_ts,end_ts,app,label,category) VALUES(?,?,?,?,?,?)",
-                    (day, start, ts, app, label, category))
+            self._q("INSERT INTO track(day,start_ts,end_ts,app,label,category,title) VALUES(?,?,?,?,?,?,?)",
+                    (day, start, ts, app, label, category, title))
 
     def lane(self, day):
         """The WHAT HAPPENED lane: join the same thing across tiny gaps, hide bits under 5 min."""
@@ -642,10 +650,60 @@ class Store:
                     out.append(dict(r))
             return out
 
-        blocks = [b for b in merge(rows, 60) if b["end_ts"] - b["start_ts"] >= 300]
+        blocks = merge([b for b in merge(rows, 60) if b["end_ts"] - b["start_ts"] >= 300], 300)
+        log = self.journal(day)
+        if log:
+            # a work stretch the AI described shows as one block with that line; what it covers goes
+            def inside(b):
+                return any(min(b["end_ts"], j["end_ts"]) - max(b["start_ts"], j["start_ts"])
+                           > (b["end_ts"] - b["start_ts"]) / 2 for j in log)
+            blocks = [b for b in blocks if not inside(b)] + [
+                {"start_ts": j["start_ts"], "end_ts": j["end_ts"], "label": j["text"], "category": "focus"} for j in log]
+            blocks.sort(key=lambda b: b["start_ts"])
         return [{"label": b["label"], "category": b["category"], "start_min": min_of(b["start_ts"]),
-                 "end_min": min_of(b["end_ts"]), "mins": (b["end_ts"] - b["start_ts"]) / 60}
-                for b in merge(blocks, 300)]
+                 "end_min": min_of(b["end_ts"]), "mins": (b["end_ts"] - b["start_ts"]) / 60} for b in blocks]
+
+    # ---------- work log, review, plan (written by the local AI in coach.py) ----------
+    def track_rows(self, day, category=None):
+        q = "SELECT start_ts,end_ts,app,label,category,title FROM track WHERE day=?"
+        args = [day]
+        if category:
+            q += " AND category=?"
+            args.append(category)
+        return self._all(q + " ORDER BY start_ts", tuple(args))
+
+    def track_rows_between(self, a, b):
+        return self._all("SELECT day,start_ts,end_ts,category FROM track WHERE day BETWEEN ? AND ?", (a, b))
+
+    def journal(self, day):
+        return self._all("SELECT j.*, t.title task FROM journal j LEFT JOIN task t ON t.id=j.task_id "
+                         "WHERE j.day=? ORDER BY j.start_ts", (day,))
+
+    def add_journal(self, day, start_ts, end_ts, text, task_id=None, secs=0.0):
+        with self.lock:
+            if self._all("SELECT id FROM journal WHERE day=? AND start_ts=?", (day, start_ts)):
+                return
+            self._q("INSERT INTO journal(day,start_ts,end_ts,text,task_id,secs) VALUES(?,?,?,?,?,?)",
+                    (day, start_ts, end_ts, text, task_id, secs))
+
+    def work_secs(self, day, a, b):
+        """Seconds of work apps between a and b that the timer did not already count."""
+        spans = self._timer_spans(day, day).get(day, [])
+        secs = 0.0
+        for r in self._all("SELECT start_ts,end_ts FROM track WHERE day=? AND category='focus' AND end_ts>? AND start_ts<?",
+                           (day, a, b)):
+            ps, pe = max(a, r["start_ts"]), min(b, r["end_ts"])
+            secs += max(0.0, (pe - ps) - sum(max(0.0, min(pe, te) - max(ps, ts)) for ts, te in spans))
+        return secs
+
+    def review(self, day):
+        return (self._get("reviews", {}) or {}).get(day)
+
+    def set_review(self, day, r):
+        with self.lock:
+            all_ = self._get("reviews", {}) or {}
+            all_[day] = r
+            self._set("reviews", dict(sorted(all_.items())[-90:]))
 
     def summary(self, day):
         cats = {r["category"]: r["s"] / 60 for r in self._all(
@@ -1018,6 +1076,11 @@ class Store:
             if src == "focus_all":                  # work seen without the timer counts too
                 for day, m in self.auto_by_day("2000-01-01", self.today()).items():
                     add(day, m / 60)
+            else:                                   # work the AI matched to a task, or whose log line has the word
+                for r in self._all("SELECT j.day, j.secs, j.text, t.title, t.goal_id FROM journal j "
+                                   "LEFT JOIN task t ON t.id=j.task_id"):
+                    if r["secs"] and mine(r["title"], r["text"], r["goal_id"]):
+                        add(r["day"], r["secs"] / 3600)
         elif src == "calendar":
             today, now = self.today(), min_of(self.clock())
             hidden = set(self._get("hidden_events", []))

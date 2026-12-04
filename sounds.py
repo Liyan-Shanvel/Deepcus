@@ -22,7 +22,7 @@ LIBRARY = {
     "chord": "Chord", "calm": "Calm", "glisten": "Glisten", "glass": "Glass", "cloud": "Cloud",
     "bloom": "Bloom", "rise": "Rise", "polite": "Polite", "whistle": "Whistle", "tap": "Tap", "tick": "Tick",
 }
-DEFAULT = {"focus_done": "glisten", "break_done": "chord", "task_done": "tap"}
+DEFAULT = {"focus_done": "glisten", "break_done": "chord", "task_done": "tap", "nudge": "polite"}
 MOMENTS = tuple(DEFAULT)
 MINE = "my:"
 

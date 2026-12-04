@@ -2,6 +2,17 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.7.0 (2026-12-04)
+
+Deepcus now has a coach. It runs on the free Qwen model on your own PC (Ollama), so nothing leaves your computer. If Ollama is off, the nudges still work and the rest waits.
+
+- **Caught when you drift.** If distracting sites take over for 3 minutes in the middle of work, the taskbar bar asks "Back?" with what you were doing. One click takes you back to that window, or starts focus on your task. It asks again every 15 minutes while the drift goes on, never more.
+- **Told when to rest.** After 90 minutes of work with no real break, the bar says "Break?". One click starts a short break.
+- **The day writes itself.** Each stretch of work gets a short line like "Job hunt: applied to SigNoz". It shows in Calendar's "What happened" and under "What you did". Work matched to a task also counts toward that task's goal, no timer needed.
+- **Evening review.** After 9 PM, three lines: what went well, where time leaked, one change for tomorrow, based on your own patterns (your best hours, when you usually drift). It shows on Today, and on the next morning too.
+- **Plan tomorrow.** One button on Today moves open tasks to tomorrow and times them: hardest work in your best hours, around your meetings. Undo puts everything back.
+- Settings: turn nudges on or off, choose the nudge sound, and see whether the local AI is on.
+
 ## 1.6.0 (2026-12-04)
 
 - **Work counts as focus, timer or not.** When Deepcus sees you working (code, docs, email, job sites, AI tools) for 10 minutes or more in a row, that time now counts toward your focus goal, Progress and goals. Short breaks of up to 2 minutes don't break a stretch, but they don't count either. Time the timer already counted is never counted twice.

@@ -3,6 +3,7 @@ Two processes: this one (window, tray, app tracking, Google Calendar sync, agent
 bar (`--bar`, started by this one and kept alive), so a stuck window never blanks the bar.
 Flags: --hidden (start without the window, used by Start with Windows), --bar (the taskbar bar only)."""
 import ctypes
+import datetime as dt
 import os
 import re
 import sys
@@ -18,9 +19,10 @@ if __name__ == "__main__" and "--bar" in sys.argv:     # the taskbar bar: light,
     import bar
     bar.main_process()
     sys.exit(0)
-from store import Store  # noqa: E402
+from store import Store, min_of  # noqa: E402
 import tracker  # noqa: E402
 import sorter  # noqa: E402
+import coach  # noqa: E402
 import account  # noqa: E402
 import calls  # noqa: E402
 import agent_api  # noqa: E402
@@ -135,7 +137,20 @@ class Api:
             except KeyError:
                 pass
         return {"today": d, "tasks": s.tasks(d), "carry": s.carry(), "focused": s.focused(d),
-                "timer": t, "current": current, "settings": s.settings(), "goals": self._goal_names()}
+                "timer": t, "current": current, "settings": s.settings(), "goals": self._goal_names(),
+                "review": self._review_to_show(d)}
+
+    def _review_to_show(self, d):
+        """Today's review once written; in the morning, yesterday's."""
+        s = self._s
+        r = s.review(d)
+        if r:
+            return {"day": d, "when": "Today", **r}
+        yday = (dt.date.fromisoformat(d) - dt.timedelta(days=1)).isoformat()
+        r = s.review(yday)
+        if r and dt.datetime.now().hour < 12:
+            return {"day": yday, "when": "Yesterday", **r}
+        return None
 
     def _goal_names(self):
         return [{"id": r["id"], "title": r["title"]} for r in self._s._all(
@@ -145,6 +160,8 @@ class Api:
         s = self._s
         return {"today": s.today(), "day": day, "tasks": s.tasks(day), "meetings": s.meetings(day),
                 "lane": s.lane(day), "summary": s.summary(day), "focused": s.focused(day),
+                "journal": [{"start_min": min_of(j["start_ts"]), "end_min": min_of(j["end_ts"]), "text": j["text"],
+                             "task": j["task"]} for j in s.journal(day)], "review": s.review(day),
                 "timer": self._timer(), "settings": s.settings(), "goals": self._goal_names()}
 
     def range_data(self, a, b):
@@ -197,6 +214,23 @@ class Api:
 
     def set_setting(self, k, v):
         return self._s.set_setting(k, v)
+
+    # the coach (local AI)
+    def plan_tomorrow(self):
+        return coach.plan_tomorrow(self._s)
+
+    def undo_plan(self):
+        return coach.undo_plan(self._s)
+
+    def write_review(self, day=None):
+        day = day or self._s.today()
+        try:
+            return coach.write_review(self._s, day)
+        except OSError:
+            raise ValueError("The local AI isn't running. Start Ollama, then try again.")
+
+    def ai_status(self):
+        return {"up": sorter.up(), "model": sorter.MODEL}
 
     # habits
     def habits_data(self):
@@ -570,14 +604,18 @@ def migrate_old_data():
 
 
 def track_loop(store, every=5, idle_after=120):
-    """Every 5 s: settle the timer, then note what is in front (unless away or tracking is off)."""
+    """Every 5 s: settle the timer, note what is in front (unless away or tracking is off), and let the
+    coach decide whether the taskbar bar should nudge you (back to work, or take a break)."""
+    nudger, shown = coach.Nudger(), None
     while True:
         try:
             t = store.timer_state()
             st = store.settings()
+            cat = label = hwnd = None
             if st["tracking"] and tracker.idle_seconds() < idle_after:
                 fg = tracker.foreground()
                 if fg and fg[0] and fg[0].lower() not in tracker.SKIP:
+                    hwnd = tracker.front_hwnd()
                     app, cat = tracker.classify(fg[0], fg[1], st["rules"], store.ai_cats())
                     label = app
                     if t["running"] and t["mode"] == "focus" and t["task_id"] and cat != "distracted":
@@ -587,14 +625,27 @@ def track_loop(store, every=5, idle_after=120):
                             pass
                     elif t["running"] and t["mode"] == "focus" and t.get("label") and cat != "distracted":
                         label, cat = t["label"], "focus"
-                    store.track_sample(app, label, cat)
+                    store.track_sample(app, label, cat, title=fg[1])
+            if st["tracking"] and st.get("nudges", True):
+                if shown and store._get("nudge", None) is None:      # the bar acted on it
+                    nudger.dismissed()
+                n = nudger.step(time.time(), cat, label, hwnd, t,
+                                coach.first_open_task(store, t) if cat == "distracted" else None)
+            else:
+                n = None
+            if (n or {}).get("at") != (shown or {}).get("at"):
+                store._set("nudge", n)
+                if n:
+                    store._sound("nudge")
+            shown = n
         except Exception:
             log_error("track_loop")
         time.sleep(every)
 
 
-def sort_loop(store, every=120, wait_down=600):
-    """Every 2 min: ask the local AI about names the rules don't know. Ollama off = try again in 10 min."""
+def ai_loop(store, every=120, wait_down=600):
+    """Every 2 min, with the local AI (Qwen through Ollama): sort names the rules don't know, write the
+    work log, and write the evening review after 9 PM. Ollama off = try again in 10 min; nothing breaks."""
     time.sleep(30)
     while True:
         pause = every
@@ -602,15 +653,23 @@ def sort_loop(store, every=120, wait_down=600):
             st = store.settings()
             if st["tracking"]:
                 store.refile_by_rules(st["rules"], tracker.rule_cat)
-            names = store.unsorted_apps(st["rules"], tracker.rule_cat) if st["tracking"] else []
-            if names:
-                found = sorter.ask(names)
-                found.update({n: "other" for n in names if n not in found} if found else {})
-                store.set_ai_cats(found)
+                names = store.unsorted_apps(st["rules"], tracker.rule_cat)
+                if names:
+                    found = sorter.ask(names)
+                    found.update({n: "other" for n in names if n not in found} if found else {})
+                    store.set_ai_cats(found)
+                now = time.time()
+                today = store.today()
+                yday = (dt.date.fromisoformat(today) - dt.timedelta(days=1)).isoformat()
+                for day in (yday, today):
+                    coach.write_journal(store, now, day)
+                due = coach.review_due(store, now)
+                if due:
+                    coach.write_review(store, due)
         except OSError:
             pause = wait_down
         except Exception:
-            log_error("sort_loop")
+            log_error("ai_loop")
             pause = wait_down
         time.sleep(pause)
 
@@ -653,7 +712,7 @@ def main():
     store.on_sound = sounds.play
     acct = account.Account(store, DATA)
     threading.Thread(target=track_loop, args=(store,), daemon=True).start()
-    threading.Thread(target=sort_loop, args=(store,), daemon=True).start()
+    threading.Thread(target=ai_loop, args=(store,), daemon=True).start()
     threading.Thread(target=account.sync_loop, args=(acct,), daemon=True).start()
     threading.Thread(target=calls.sync_loop, args=(store,), daemon=True).start()
     agent_api.serve(store, DATA, VERSION, log_error)   # local API for Claude / bots (127.0.0.1 + token)

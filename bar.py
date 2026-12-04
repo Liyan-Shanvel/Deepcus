@@ -189,6 +189,19 @@ def mouse_down():
     return bool((user32.GetAsyncKeyState(0x01) | user32.GetAsyncKeyState(0x02)) & 0x8000)
 
 
+def bring_back(hwnd):
+    """Put a window in front again (the one you were working in). A quick Alt tap lets Windows allow it;
+    no thread attaching, so it can't hang the bar."""
+    h = ctypes.c_void_p(hwnd)
+    if not hwnd or not user32.IsWindow(h):
+        return False
+    if user32.IsIconic(h):
+        user32.ShowWindow(h, 9)                     # SW_RESTORE
+    user32.keybd_event(0x12, 0, 0, 0)               # Alt down
+    user32.keybd_event(0x12, 0, 2, 0)               # Alt up
+    return bool(user32.SetForegroundWindow(h))
+
+
 def hwnd_of(widget):
     return user32.GetAncestor(widget.winfo_id(), 2)  # GA_ROOT
 
@@ -419,6 +432,8 @@ class Focus:
         self.todos = [{"id": x["id"], "text": x["title"], "done": bool(x["done"])}
                       for x in self.s.tasks(day) if x["id"] not in hidden]
         self.focused_min = int(self.s.focused(day))
+        n = self.s._get("nudge", None)
+        self.nudge = n if n and now - n.get("at", 0) < 900 else None
 
     def update(self):
         self.refresh()
@@ -449,6 +464,11 @@ class Focus:
         p = (1 - rem / total) * 100 if total else 0
         goal = (sum(1 for t in self.todos if t["done"]) / len(self.todos) * 100 if self.todos else 0)
         brk = self.mode != "focus"
+        if self.nudge and not (self.just_done and not self.running):
+            n = self.nudge
+            if n["kind"] == "rest":
+                return "nudge", "Break?", f"{n['mins']} min straight", (p if self.running else 0), goal
+            return "nudge", "Back?", n.get("back") or "work", (p if self.running else 0), goal
         if self.just_done and not self.running:
             if self.done_mode == "focus":
                 return "done", "Done", f"Take {self.durs['short'] // 60} min", 0, goal
@@ -477,6 +497,19 @@ class Focus:
     def reset(self):
         self.refresh(force=True)
         self.s.timer_reset()
+
+    def act_nudge(self):
+        """Click on a nudge: back = the window you were working in (or start focus on the task);
+        break = start a short break. Either way the nudge goes."""
+        n, self.nudge = self.nudge, None
+        self.s._set("nudge", None)
+        if not n:
+            return
+        if n["kind"] == "rest":
+            self.s.timer_start(None, "short")
+        elif not bring_back(n.get("hwnd")):
+            self.s.timer_start(n.get("task_id"), "focus")
+        self.refresh(force=True)
 
     def set_mode(self, m):
         self.refresh(force=True)
@@ -647,6 +680,12 @@ class Widget:
 
     def on_click(self, e):
         item = self.item_at(e.x, e.y)
+        if item == "focus" and self.focus.nudge:
+            if self.popup:
+                self.popup.close()
+            self.focus.act_nudge()
+            self._start_anim()
+            return
         if item:
             self.toggle_popup(item)
         self.raise_now()

@@ -236,13 +236,28 @@ function todayHTML() {
     S.refocus = S.refocus || `#add-${S.today}`;
   } else {
     list = `${carry}<span class="cap">Today</span><div style="margin-top:6px">${tasks.map(x => taskRow(x, { rowAct: 'start' })).join('')}</div>
-      ${addRow(S.today)}<div class="hint">Click a task to start it. Double-click to rename. Right-click for more. Give it a time in Calendar.</div>`;
+      ${addRow(S.today)}<div class="hint">Click a task to start it. Double-click to rename. Right-click for more. Give it a time in Calendar.</div>
+      <button class="small planbtn" data-act="plantmr" title="Moves open tasks to tomorrow and times them: hardest work in your best hours, around meetings">Plan tomorrow</button>`;
   }
+  list += reviewHTML(d.review);
   return `<div class="todaytab"><section class="focus">
       <div class="ring">${ringSVG()}<div class="center">${center}</div></div>
       <div class="on-what">${onWhat}<span class="sub">${done} of ${plural(tasks.length, 'task')} done</span></div>
       <div class="ctrls">${ctrls}</div>${modes}</section>
     <section class="list">${list}</section></div>`;
+}
+
+/* ---------- the coach: review, work log ---------- */
+function reviewHTML(r, day) {
+  if (!r) return '';
+  const line = (k, l) => r[k] ? `<div class="rvline"><span>${l}</span><p>${esc(r[k])}</p></div>` : '';
+  return `<div class="review"><span class="cap">${r.when ? esc(r.when) + "'s review" : 'Review'}</span>
+    ${line('good', 'Went well')}${line('leak', 'Leaked')}${line('change', 'Tomorrow')}</div>`;
+}
+function journalHTML(list) {
+  if (!list || !list.length) return '';
+  return `<div class="sec"><span class="cap">What you did</span>${list.map(j =>
+    `<div class="kv q jrow"><span>${esc(j.text)}</span><b>${hm(j.start_min)} ${half(j.start_min)}</b></div>`).join('')}</div>`;
 }
 
 /* ---------- Calendar: day ---------- */
@@ -275,6 +290,8 @@ function sideHTML(isToday) {
     <div class="bar">${sm.focus ? `<i style="flex:${sm.focus};background:#fff"></i>` : ''}${sm.distracted ? `<i style="flex:${sm.distracted};background:var(--red)"></i>` : ''}${sm.other ? `<i style="flex:${sm.other};background:rgba(255,255,255,.25)"></i>` : ''}</div>
     ${row('#fff', 'Focus', sm.focus)}${row('var(--red)', 'Distracted', sm.distracted)}${row('rgba(255,255,255,.25)', 'Other', sm.other)}
     <div class="sec"><span class="cap">Top apps</span>${sm.apps.map(a => `<div class="kv q"><span>${esc(a.app)}</span><b>${dur(a.mins)}</b></div>`).join('')}</div>
+    ${journalHTML(d.journal)}
+    ${d.review ? `<div class="sec">${reviewHTML(d.review)}</div>` : sm.total >= 30 ? `<div class="sec"><button class="link" style="margin:0" data-act="review" data-day="${esc(d.day)}">Write the day's review</button></div>` : ''}
     ${meet}
     <div class="sec"><button class="link" style="margin:0;color:var(--fg3);font-weight:500" data-act="tracking" data-v="0">Turn off tracking</button></div></div>`;
 }
@@ -577,6 +594,22 @@ const ACT = {
   note: el => { const id = Number(el.dataset.id); S.note = S.note === id ? null : id; render(); },
   unlabel: async () => { await call('timer_unlabel'); S.refocus = '#focusname'; load(); },
   movecarry: async () => { await call('move_to_today'); load(); },
+  plantmr: async el => {
+    el.disabled = true; el.textContent = 'Planning…';
+    try {
+      const r = await call('plan_tomorrow');
+      const timed = r.placed.filter(p => p.start_min != null);
+      const first = timed[0];
+      toast(`Planned ${plural(r.placed.length, 'task')} for tomorrow${first ? `, starting ${hm(first.start_min)} ${half(first.start_min)}` : ''}`,
+        async () => { await call('undo_plan'); load(); });
+    } catch (e) { /* call() already said why */ }
+    load();
+  },
+  review: async el => {
+    el.disabled = true; el.textContent = 'Writing…';
+    try { await call('write_review', el.dataset.day); } catch (e) { /* call() already said why */ }
+    load();
+  },
   openday: el => { S.tab = 'calendar'; S.view = 'day'; S.date = el.dataset.day; S.sel = null; load(); },
   msel: el => { S.msel = el.dataset.day; render(); },
   adding: el => { S.adding = el.dataset.day; render(); },

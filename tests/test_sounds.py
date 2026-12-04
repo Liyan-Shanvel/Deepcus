@@ -54,7 +54,7 @@ def test_old_synth_picks_fall_back_to_defaults(tmp_path):
     s._set("settings", {"sound_pick": {"focus_done": "marimba", "task_done": "off"}})
     pick = s.settings()["sound_pick"]
     assert pick == {"focus_done": sounds.DEFAULT["focus_done"], "break_done": sounds.DEFAULT["break_done"],
-                    "task_done": "off"}
+                    "task_done": "off", "nudge": sounds.DEFAULT["nudge"]}
 
 
 def test_sounds_off_and_none_are_silent(tmp_path):

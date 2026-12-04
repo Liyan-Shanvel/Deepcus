@@ -223,6 +223,8 @@ function renderModal() {
       ${stepper('goal_min', 'Daily focus goal', dur)}${stepper('focus', 'Focus length', v => v + ' min')}
       ${stepper('short', 'Short break', v => v + ' min')}${stepper('long', 'Long break', v => v + ' min')}
       ${sw('tracking', 'Track apps automatically', st.tracking)}
+      ${st.tracking ? sw('nudges', 'Nudge me back to work, and to rest', st.nudges !== false) : ''}
+      <div class="set"><span>Local AI</span><span class="quiet" style="margin:0">${m.ai && m.ai.up ? `${esc(m.ai.model)} · on this PC` : 'Off · start Ollama to turn it on'}</span></div>
       <div class="set"><span>Sounds</span><div style="display:flex;align-items:center;gap:12px">
         ${st.sounds ? '<button class="more" data-act="msounds">Choose ›</button>' : ''}
         <button class="sw ${st.sounds ? 'on' : ''}" data-act="sswitch" data-k="sounds" title="${st.sounds ? 'On' : 'Off'}"></button></div></div>
@@ -284,7 +286,8 @@ async function saveModal() {
 const ICON_CHEV = '<svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 4l2.5 2.5L7.5 4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_TICK = '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6.3l2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SOUND_MOMENTS = [['focus_done', 'Focus done', 'when a focus timer ends'],
-  ['break_done', 'Break over', 'when a break ends'], ['task_done', 'Task ticked', 'when you tick a task']];
+  ['break_done', 'Break over', 'when a break ends'], ['task_done', 'Task ticked', 'when you tick a task'],
+  ['nudge', 'Nudge', 'when the bar asks you back to work or to rest']];
 const STEP = { goal_min: [30, 30, 600], focus: [5, 5, 120], short: [1, 1, 30], long: [5, 5, 60] };
 const MORE_ACT = {
   hopen: el => { S.habit = Number(el.dataset.id); load(); },
@@ -409,8 +412,9 @@ document.addEventListener('keydown', e => {
 
 /* ---------- account: sign-in screen + settings rows ---------- */
 async function openSettings() {
-  const [a, acct, hidden] = await Promise.all([call('autostart').catch(() => false), call('account_status').catch(() => null), call('hidden_events').catch(() => 0)]);
-  openModal({ kind: 'settings', autostart: a, acct, hidden });
+  const [a, acct, hidden, ai] = await Promise.all([call('autostart').catch(() => false), call('account_status').catch(() => null),
+    call('hidden_events').catch(() => 0), api.ai_status().catch(() => null)]);
+  openModal({ kind: 'settings', autostart: a, acct, hidden, ai });
 }
 function ago(ts) {
   const m = Math.round((Date.now() / 1000 - ts) / 60);

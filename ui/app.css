@@ -229,3 +229,14 @@ background:repeating-linear-gradient(to bottom,var(--line) 0,var(--line) 1px,tra
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:10px 16px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 #toast.show{opacity:1}
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px}
+
+/* the coach: plan tomorrow, the day's review, the work log */
+.planbtn{margin-top:14px;background:transparent;color:var(--fg2);border:1px solid rgba(255,255,255,.14);transition:color .12s,border-color .12s}
+.planbtn:hover{color:#fff;border-color:rgba(255,255,255,.3)}
+.planbtn:disabled{opacity:.6;cursor:default}
+.review{margin-top:26px;padding-top:16px;border-top:1px solid rgba(255,255,255,.08)}
+.sec .review{margin-top:0;padding-top:0;border-top:0}
+.rvline{display:flex;gap:12px;margin-top:9px;font-size:13px;line-height:19px}
+.rvline span{width:72px;flex-shrink:0;color:var(--fg3)}
+.rvline p{margin:0;color:rgba(255,255,255,.86)}
+.jrow span{color:rgba(255,255,255,.85)}
