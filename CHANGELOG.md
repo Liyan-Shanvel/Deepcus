@@ -2,6 +2,10 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.8.1 (2026-12-07)
+
+- You can hide the Claude usage rings on the taskbar bar: set `"claude": false` in `bar_settings.json`. The bar then shows only Focus, at the left edge.
+
 ## 1.8.0 (2026-12-04)
 
 A new **Chat** tab: your own assistant that runs on this PC with the local Qwen model. It works with no internet, and nothing you type or paste leaves your computer.

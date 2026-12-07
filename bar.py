@@ -559,7 +559,8 @@ class Widget:
         global S
         self.settings = load_settings()
         self.open_app = open_app or (lambda: None)
-        self.has_claude = os.path.exists(CREDS)
+        # "claude": false in bar_settings.json hides the usage rings (e.g. usage shown in the Claude Code status line)
+        self.has_claude = os.path.exists(CREDS) and self.settings.get("claude", True) is not False
         self.usage = Usage.shared(self.has_claude)
         self.focus = Focus(store)
 
@@ -800,8 +801,8 @@ class Widget:
     def render(self):
         """Draw the frame over black and over white; the difference is each pixel's see-through amount."""
         dark, light = self.frame((0, 0, 0)), self.frame((255, 255, 255))
-        if os.environ.get("WIDGET_SNAPSHOT") and not getattr(self, "_snapped", False) and self.bar_text()[2] \
-                and abs(self.shown["five"] - self.bar_text()[2][0]) < 0.2:
+        if os.environ.get("WIDGET_SNAPSHOT") and not getattr(self, "_snapped", False) and (not self.has_claude or self.bar_text()[2]
+                and abs(self.shown["five"] - self.bar_text()[2][0]) < 0.2):
             self.frame((28, 28, 28)).save(os.environ["WIDGET_SNAPSHOT"]); self._snapped = True
         self.last_img = dark
         if not show_layered(self.hwnd, self.W, self.H, matte(dark, light)):
