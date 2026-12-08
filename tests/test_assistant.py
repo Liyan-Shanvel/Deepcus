@@ -140,8 +140,7 @@ def test_tool_words_for_days(s):
     t = assistant.Tools(s)
     assert t._day("") == DAY and t._day("tomorrow") == "2026-11-12" and t._day("yesterday") == "2026-11-10"
     assert t._day("monday") == "2026-11-16" and t._day("wednesday") == "2026-11-18"
-    out, line = t.run("search_notes", {"query": "nothing"})
-    assert out == [] and "0 found" in line
+    assert not any("note" in x["name"] for x in assistant.TOOLS)   # Notes moved to the Notepad app
     _, line = t.run("finish_task", {"id": 999})
     assert line == "Finish task failed"
 

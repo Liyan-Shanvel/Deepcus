@@ -118,7 +118,7 @@ function chatListHTML() {
 function chatShell() {
   return `<div class="chat">
     <section class="clist">
-      <button class="nnew" data-act="cnew">${NI.plus} New chat <kbd>Ctrl N</kbd></button>
+      <button class="nnew" data-act="cnew">${CHAT_PLUS} New chat <kbd>Ctrl N</kbd></button>
       <div class="citems" id="citems">${chatListHTML()}</div>
     </section>
     <section class="cmain" id="cmain">
@@ -407,3 +407,16 @@ document.addEventListener('click', e => {
   const sum = e.target.closest('#clive .cthink summary');
   if (sum) S.chatThinkOpen = !sum.parentElement.open;
 });
+
+async function copyText(text) {                     // moved here from notes.js when Notes left Deepcus
+  try { await navigator.clipboard.writeText(text); }
+  catch (error) {
+    const box = document.createElement('textarea');
+    box.style.cssText = 'position:fixed;top:0;left:-100vw'; box.value = text;
+    document.body.append(box); box.select();
+    try { if (!document.execCommand('copy')) throw new Error('Clipboard unavailable'); }
+    catch (failure) { toast('Could not copy'); return; } finally { box.remove(); }
+  }
+  toast('Copied');
+}
+const CHAT_PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';   // was NI.plus in notes.js

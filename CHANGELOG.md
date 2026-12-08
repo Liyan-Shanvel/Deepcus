@@ -2,6 +2,11 @@
 
 All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
 
+## 1.9.0 (2026-12-08)
+
+- **Notes moved out of Deepcus.** The Notes tab is gone; notes now live in a separate Notepad app. Your old notes stay in the Deepcus database and were copied to Notepad.
+- The Chat assistant no longer searches or saves notes.
+
 ## 1.8.1 (2026-12-07)
 
 - You can hide the Claude usage rings on the taskbar bar: set `"claude": false` in `bar_settings.json`. The bar then shows only Focus, at the left edge.

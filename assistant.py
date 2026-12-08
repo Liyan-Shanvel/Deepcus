@@ -1,10 +1,9 @@
 """Chat: talk to the local AI (Qwen through Ollama) with no internet.
 
 Text and pictures in, replies stream out. It can think step by step when asked, and it has a few tools
-to read and change your Deepcus day (tasks, focus, notes). Nothing leaves this PC: every request goes
+to read and change your Deepcus day (tasks, focus). Nothing leaves this PC: every request goes
 to localhost. A reply runs in a thread; the page polls it every ~100 ms and gets the whole reply so far."""
 import datetime as dt
-import html
 import json
 import os
 import platform
@@ -42,7 +41,7 @@ How to answer:
 text that matters, say what it means, then give the fix as numbered steps.
 - For Windows problems, give exact menu paths and commands.
 - You can read and change the user's Deepcus data with the tools: use them when the user asks about their tasks, \
-day, focus, what they did, or notes, or asks you to add, finish or start something. Never invent tasks, notes or \
+day, focus or what they did, or asks you to add, finish or start something. Never invent tasks or \
 numbers: call a tool. After a tool changes something, say in one line what you did. Never show ids.
 
 Now: {now}. Tomorrow is {tomorrow}."""
@@ -64,15 +63,8 @@ TOOLS = [
      "parameters": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
     {"name": "start_focus", "description": "Start a focus timer, on a task id if given.",
      "parameters": {"type": "object", "properties": {"task_id": {"type": "integer"}}}},
-    {"name": "search_notes", "description": "Find the user's notes whose title or text contains the words.",
-     "parameters": {"type": "object", "required": ["query"], "properties": {"query": {"type": "string"}}}},
-    {"name": "read_note", "description": "The full text of one note by id.",
-     "parameters": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
-    {"name": "save_note", "description": "Save text as a new note (only when the user asks to save or keep something).",
-     "parameters": {"type": "object", "required": ["title", "text"], "properties": {
-         "title": {"type": "string"}, "text": {"type": "string", "description": "Plain text; blank lines split paragraphs"}}}},
 ]
-CHANGES = {"add_task", "finish_task", "start_focus", "save_note"}
+CHANGES = {"add_task", "finish_task", "start_focus"}
 
 
 def _hm(m):
@@ -157,21 +149,6 @@ class Tools:
         self.s.timer_start(int(task_id) if task_id else None, "focus")
         return {"ok": True}, "Started focus" + (f" · {title}" if title else "")
 
-    def t_search_notes(self, query):
-        words = [w for w in str(query).lower().split() if w]
-        hits = [n for n in self.s.notes() if all(w in (n["title"] + " " + n["text"]).lower() for w in words)][:8]
-        return [{"id": n["id"], "title": n["title"] or "Untitled", "start": n["text"][:300]} for n in hits], \
-            f"Searched notes · {len(hits)} found"
-
-    def t_read_note(self, id):
-        n = self.s.note(int(id))
-        return {"title": n["title"], "text": n["text"][:8000]}, f"Read note · {n['title'] or 'Untitled'}"
-
-    def t_save_note(self, title, text):
-        paras = [p.strip() for p in re.split(r"\n\s*\n", str(text)) if p.strip()]
-        body = "".join("<p>" + html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
-        n = self.s.add_note(str(title).strip()[:200], body, str(text))
-        return {"ok": True, "id": n["id"]}, f"Saved note · {n['title']}"
 
 
 class Job:

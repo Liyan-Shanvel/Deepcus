@@ -73,33 +73,6 @@ def test_list_carries_text_for_search(st):
     assert "budget" in st.notes()[0]["text"]
 
 
-def test_api_notes_data_falls_back_to_first(st):
-    api = Api(st)
-    assert api.notes_data() ["note"] is None
-    a = api.add_note()
-    b = api.add_note()
-    d = api.notes_data(a["id"])
-    assert d["note"]["id"] == a["id"] and len(d["notes"]) == 2
-    api.delete_note(a["id"])
-    assert api.notes_data(a["id"])["note"]["id"] == b["id"]           # a deleted note opens the next one
-
-
-def test_open_url_only_web_links(st, monkeypatch):
-    opened = []
-    import webbrowser
-    monkeypatch.setattr(webbrowser, "open", lambda u: opened.append(u))
-    api = Api(st)
-    assert api.open_url("https://example.com/a") is True
-    for bad in ("file:///C:/Windows/system32/calc.exe", "javascript:alert(1)", "C:\\x.exe", "", None):
-        assert api.open_url(bad) is False
-    assert opened == ["https://example.com/a"]
-
-
-def test_link_title_refuses_non_web():
-    assert app.link_title("file:///C:/x") == ""
-    assert app.link_title("ftp://x") == ""
-
-
 def test_window_is_raised_through_invoke_not_from_a_worker_thread():
     """The 2026-11-15 freeze: show() set win.on_top from the wait_show thread, which deadlocks pywebview's
     WinForms thread. The raise must go through Form.Invoke; on_top must never be set directly."""
@@ -123,54 +96,3 @@ def test_note_page_setting_is_cleaned(st):
     s = st.set_setting("note_page", {"font": "mono", "small": 1, "wide": True, "evil": "x"})
     assert s["note_page"] == {"font": "mono", "small": True, "wide": True}
     assert st.set_setting("note_page", {"font": "comic"})["note_page"]["font"] == "sans"
-
-
-def test_openrouter_key_env_wins_then_saved(st, monkeypatch):
-    a = Api(st)
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    assert a.notes_data()["note_spacing_ai"] is False
-    with pytest.raises(ValueError):
-        a.set_openrouter_key("not-a-key")
-    a.set_openrouter_key("sk-or-v1-" + "a" * 40)
-    assert a.notes_data()["note_spacing_ai"] is True
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-env")
-    assert a._openrouter_key() == "sk-or-env"
-
-
-def test_ai_spacing_refuses_word_changes(st, monkeypatch):
-    """The AI may only change whitespace: a reply with other words is refused."""
-    a = Api(st)
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-
-    class Resp:
-        status = 200
-
-        def __init__(self, body):
-            self.body = body
-
-        def read(self, *_):
-            import json
-            return json.dumps({"choices": [{"message": {"content": self.body}}]}).encode()
-
-    class Conn:
-        reply = ""
-
-        def __init__(self, *a, **k):
-            pass
-
-        def request(self, *a, **k):
-            pass
-
-        def getresponse(self):
-            return Resp(Conn.reply)
-
-        def close(self):
-            pass
-
-    import http.client
-    monkeypatch.setattr(http.client, "HTTPSConnection", Conn)
-    Conn.reply = "hello world\nnext line"
-    assert a.fix_note_spacing("hello    world\n   next   line") == "hello world\nnext line"
-    Conn.reply = "hello there world"
-    with pytest.raises(ValueError):
-        a.fix_note_spacing("hello    world")
