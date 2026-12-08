@@ -2,6 +2,10 @@
 
 All notable changes to the app (Focus since 1.10.0, Deepcus before, Nook before 1.3.0). Newest first.
 
+## 1.11.0
+- **Habits on the taskbar.** A ring split into one part per habit due today; each part fills as you tick it. Click it to see today's habits and tick them right there.
+- The logo in the bottom-right is alive: its eyes follow your mouse, it blinks, and it looks around while the AI writes a reply.
+
 ## 1.10.0
 - The app is now called **Focus**, with a new logo. The "deepcus." word at the top is gone.
 - Chat is now a small pop-up: click the logo in the bottom-right corner (or Ctrl J). It opens on today: the day's review once it is written, otherwise focus so far, tasks, the biggest leak and what's next. Ask anything below it.

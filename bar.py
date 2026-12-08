@@ -553,6 +553,54 @@ class Focus:
         pass
 
 
+class Habits:
+    """Today's habits for the bar (1.11): one ring split into a part per habit due today, filled as each is ticked.
+    Reads and ticks the app's own store, so the Habits tab and the bar always agree."""
+
+    def __init__(self, store):
+        self.s, self._at, self.items = store, 0.0, []
+        self.refresh(force=True)
+
+    def refresh(self, force=False):
+        now = time.time()
+        if not force and now - self._at < 2:
+            return
+        self._at = now
+        day = self.s.today()
+        wd = dt.date.fromisoformat(day).weekday()
+        done = {r["habit_id"] for r in self.s._all("SELECT habit_id FROM habit_tick WHERE day=?", (day,))}
+        rows = self.s._all("SELECT id, title, days FROM habit WHERE paused=0 ORDER BY pos")
+        self.items = [{"id": r["id"], "title": r["title"], "done": r["id"] in done}
+                      for r in rows if wd in json.loads(r["days"])]
+
+    def counts(self):
+        return sum(1 for h in self.items if h["done"]), len(self.items)
+
+    def bar(self):
+        k, n = self.counts()
+        return "Habits", ("All done" if k == n else f"{n - k} left")
+
+    def toggle(self, hid):
+        self.refresh(force=True)
+        h = next((x for x in self.items if x["id"] == hid), None)
+        if h:
+            self.s.tick_habit(hid, None, not h["done"])
+        self.refresh(force=True)
+
+
+def seg_ring(g, cx, cy, r, w, n, k, on, off, gap):
+    """A ring cut into n equal parts with `gap` px between them, from 12 o'clock clockwise; the first k are `on`."""
+    ro = r + w / 2
+    box = [(cx - ro) * SS, (cy - ro) * SS, (cx + ro) * SS, (cy + ro) * SS]
+    if n <= 1:
+        return g.arc(box, -90, 270, fill=on if k else off, width=max(1, int(round(w * SS))))
+    half = math.degrees(gap / r) / 2
+    step = 360 / n
+    for i in range(n):
+        a = -90 + i * step
+        g.arc(box, a + half, a + step - half, fill=on if i < k else off, width=max(1, int(round(w * SS))))
+
+
 # ---------- the bar ----------
 class Widget:
     def __init__(self, store, open_app=None):
@@ -563,6 +611,7 @@ class Widget:
         self.has_claude = os.path.exists(CREDS) and self.settings.get("claude", True) is not False
         self.usage = Usage.shared(self.has_claude)
         self.focus = Focus(store)
+        self.habits = Habits(store)
 
         sw, sh, tb_h = screen_geometry()
         self.geo = (sw, sh, tb_h)
@@ -571,7 +620,7 @@ class Widget:
         S = s = self.root.winfo_fpixels("1i") / 96.0
         if tb_h <= 0:
             tb_h = int(48 * s)
-        self.H, self.W = tb_h, int(560 * s)
+        self.H, self.W = tb_h, int(700 * s)     # room for Claude + Focus + Habits; empty pixels are see-through
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.configure(bg="black")
@@ -594,7 +643,7 @@ class Widget:
 
         self.spans = {}            # item -> (x0, x1) of its pill, in window px
         self.hover = None
-        self.hv = {"claude": 0.0, "focus": 0.0}
+        self.hv = {"claude": 0.0, "focus": 0.0, "habits": 0.0}
         self.shown = {"five": 0.0, "week": 0.0}
         self.popup = None          # ClaudePopup or FocusPopup (one at a time)
         self.quitting = False
@@ -606,7 +655,7 @@ class Widget:
         self.keep_on_top()
         self.tick()
         if os.environ.get("WIDGET_SELFTEST"):
-            kind = "focus" if os.environ["WIDGET_SELFTEST"] == "focus" else "claude"
+            kind = os.environ["WIDGET_SELFTEST"] if os.environ["WIDGET_SELFTEST"] in ("focus", "habits") else "claude"
             self.root.after(2500, lambda: self.toggle_popup(kind))
 
     # --- window management ---
@@ -696,7 +745,7 @@ class Widget:
         if cur:
             cur.close()
         if not cur or cur.kind != kind:
-            self.popup = ClaudePopup(self) if kind == "claude" else FocusPopup(self)
+            self.popup = {"claude": ClaudePopup, "focus": FocusPopup, "habits": HabitPopup}[kind](self)
         self._start_anim()
 
     # --- loops ---
@@ -732,6 +781,7 @@ class Widget:
         elif not fs and self.hidden:
             self.root.deiconify(); self.hidden = False
         self.focus.update()
+        self.habits.refresh()
         self.check_alert()
         if not self.hidden:
             self._start_anim()
@@ -835,6 +885,16 @@ class Widget:
         f_mx = f_tx + f_b.getlength(f_bold) + 8 * s
         f_end = f_mx + f_m.getlength(f_muted)
         self.spans["focus"] = (f_pill, f_end + 10 * s)
+        # habits: one ring split per habit due today; hidden when none are due
+        h_done, h_n = self.habits.counts()
+        h_bold, h_muted = self.habits.bar()
+        h_ring = f_end + 10 * s + 4 * s + 6 * s
+        h_tx = h_ring + (28 + 8) * s
+        h_mx = h_tx + f_b.getlength(h_bold) + 8 * s
+        if h_n:
+            self.spans["habits"] = (h_ring - 6 * s, h_mx + f_m.getlength(h_muted) + 10 * s)
+        else:
+            self.spans.pop("habits", None)
         # paused = whole item at 60% (design 8b)
         dim = 0.6 if fkind == "paused" else 1.0
         f_fg, f_fg2 = over(base, dim), over(base, FG2_A * dim)
@@ -870,6 +930,8 @@ class Widget:
                 ring(g, fcx, cy, k_r * s, 3.5 * s, track)
                 if f_goal > 0.3:
                     ring(g, fcx, cy, k_r * s, 3.5 * s, week_c, f_goal)
+        if h_n:
+            seg_ring(g, h_ring + 14 * s, cy, 11 * s, 3.5 * s, h_n, h_done, FG, track, 3 * s)
         img = big.resize((W, H), Image.LANCZOS)
         d = ImageDraw.Draw(img)
         if self.has_claude:
@@ -877,6 +939,9 @@ class Widget:
             d.text((c_mx, cy), c_muted, font=f_m, fill=fg2, anchor="lm")
         d.text((f_tx, cy), f_bold, font=f_b, fill=f_fg, anchor="lm")
         d.text((f_mx, cy), f_muted, font=f_m, fill=f_fg2, anchor="lm")
+        if h_n:
+            d.text((h_tx, cy), h_bold, font=f_b, fill=FG, anchor="lm")
+            d.text((h_mx, cy), h_muted, font=f_m, fill=fg2, anchor="lm")
         return img
 
     def write_status(self):
@@ -1452,6 +1517,78 @@ class FocusPopup(Popup):
             d.text(((b_clear[0] + b_clear[2]) / 2, foot_y + f(14)), "Clear done", font=f11b,
                    fill=over(CARD, 0.7), anchor="mm")
         self.show(img, "WIDGET_FOCUS_SNAPSHOT")
+
+
+class HabitPopup(Popup):
+    """Today's habits (1.11): click a row to tick it or untick it. Nothing else."""
+    kind = "habits"
+
+    def __init__(self, w):
+        self.w, self.buttons = w, {}
+        x = w.root.winfo_rootx() + w.spans.get("habits", (0, 0))[0]
+        super().__init__(w, int(280 * S), int(self.height() * S), x, exempt="habits")
+
+    def height(self):
+        return 52 + 34 * len(self.w.habits.items) + 8 + 12
+
+    def on_close(self):
+        if self.w.popup is self:
+            self.w.popup = None
+        self.w._start_anim()
+
+    def hit(self, x, y):
+        for k, (x0, y0, x1, y1) in self.buttons.items():
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                return k
+        return None
+
+    def on_click(self, h):
+        if h is not None:
+            self.w.habits.toggle(h)
+            self.w.render()
+        self.render()
+
+    def render(self):
+        if self.closed:
+            return
+        s, W = S, self.W
+        f = lambda v: v * s
+        hb = self.w.habits
+        H = int(self.height() * s)
+        if H != self.H:
+            sw, sh, tb_h = screen_geometry()
+            self.H = H
+            self.top.geometry(f"{W}x{H}+{self.top.winfo_rootx()}+{int(sh - tb_h - H - 8 * S)}")
+        panel = over(CARD, 0.06)
+        f13, f13b, f12 = font(13, 400), font(13, 600), font(12, 400)
+        rows = [(h, f(52 + 34 * i)) for i, h in enumerate(hb.items)]
+        self.buttons = {h["id"]: (f(18), ry, W - f(18), ry + f(34)) for h, ry in rows}
+        big = Image.new("RGB", (W * SS, self.H * SS), CARD)
+        g = ImageDraw.Draw(big)
+        if rows:
+            rrect(g, f(12), f(44), W - f(12), f(52 + 34 * len(rows) + 8), f(12), panel)
+        for h, ry in rows:
+            if self.hover == h["id"]:
+                rrect(g, f(18), ry, W - f(18), ry + f(34), f(8), over(panel, 0.06))
+            ccx, ccy = f(32), ry + f(17)
+            if h["done"]:
+                dot(g, ccx, ccy, f(8), FG)
+                glyph(g, "tick", ccx - f(4.5), ccy - f(4.5), f(9), (0, 0, 0), 10)
+            else:
+                ring(g, ccx, ccy, f(7.25), f(1.5), over(panel, 0.35))
+        img = big.resize((W, self.H), Image.LANCZOS)
+        d = ImageDraw.Draw(img)
+        k, n = hb.counts()
+        d.text((f(16), f(25.5)), "Habits", font=f13b, fill=FG, anchor="lm")
+        d.text((W - f(16), f(25.5)), f"{k} of {n}", font=f12, fill=over(CARD, FG2_A), anchor="rm")
+        for h, ry in rows:
+            col = over(panel, 0.4) if h["done"] else FG
+            txt = ellipsize(h["title"], f13, W - f(48 + 24))
+            d.text((f(48), ry + f(17)), txt, font=f13, fill=col, anchor="lm")
+            if h["done"]:
+                d.line([(f(48), ry + f(17.5)), (f(48) + f13.getlength(txt), ry + f(17.5))], fill=col,
+                       width=max(1, int(round(s))))
+        self.show(img, "WIDGET_HABITS_SNAPSHOT")
 
 
 def run(store, data_dir, open_app=None):

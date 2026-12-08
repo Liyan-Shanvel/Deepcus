@@ -87,3 +87,22 @@ def test_matte_gives_each_pixel_its_own_see_through_amount():
     assert px[2][3] == 2                                         # resting pill: unseen, still catches the mouse
     assert abs(px[3][3] - 128) <= 1 and abs(px[3][2] - 100) <= 1  # half see-through colour, premultiplied
     assert all(max(p[:3]) <= p[3] for p in px)                   # never brighter than its alpha
+
+
+def test_habit_ring_counts_todays_due_habits_and_ticks_them(tmp_path):
+    s, c, f = make(tmp_path)
+    wd = __import__("datetime").date.fromisoformat(s.today()).weekday()
+    a = s.add_habit("Read")
+    b = s.add_habit("Workout")
+    s.add_habit("Not today", days=[(wd + 1) % 7])          # not due today: no part of the ring
+    p = s.add_habit("Paused")
+    s.update_habit(p["id"], {"paused": True})
+    h = bar.Habits(s)
+    assert [x["title"] for x in h.items] == ["Read", "Workout"]
+    assert h.counts() == (0, 2) and h.bar() == ("Habits", "2 left")
+    h.toggle(a["id"])                                   # tick from the bar = ticked in the app
+    assert s.habit(a["id"])["today_done"] and h.counts() == (1, 2)
+    h.toggle(b["id"])
+    assert h.bar() == ("Habits", "All done")
+    h.toggle(b["id"])                                   # a second click unticks
+    assert not s.habit(b["id"])["today_done"] and h.counts() == (1, 2)
