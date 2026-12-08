@@ -1532,7 +1532,7 @@ def open_main():
 
 
 def find_app_window(u, own_pid):
-    """The Deepcus main window (title 'Deepcus…', a WindowsForms class, another process). Hidden ones count."""
+    """The main window (title 'Focus', 'Deepcus…' before 1.10, a WindowsForms class, another process). Hidden ones count."""
     found = []
     proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
@@ -1543,7 +1543,7 @@ def find_app_window(u, own_pid):
             t, c = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
             u.GetWindowTextW(h, t, 64)
             u.GetClassNameW(h, c, 64)
-            if t.value.startswith("Deepcus") and c.value.startswith("WindowsForms"):
+            if (t.value == "Focus" or t.value.startswith("Deepcus")) and c.value.startswith("WindowsForms"):
                 found.append((h, p.value))
                 return False
         return True

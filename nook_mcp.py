@@ -46,7 +46,7 @@ def http_call(name, args):
         except ValueError:
             body = {"ok": False, "error": f"HTTP {e.code}"}
     except (urllib.error.URLError, OSError):
-        return False, "Deepcus is not running. Open Deepcus and try again."
+        return False, "Focus (Deepcus) is not running. Open it and try again."
     return (True, body["result"]) if body.get("ok") else (False, body.get("error") or "failed")
 
 

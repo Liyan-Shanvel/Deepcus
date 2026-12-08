@@ -1,4 +1,4 @@
-"""Deepcus - Focus & Productivity Tool (was FocusOS). Run: pythonw app.py  (or the installed Deepcus.exe).
+"""Focus - focus & productivity tool (was Deepcus, Nook, FocusOS). Run: pythonw app.py  (or the installed Deepcus.exe).
 Two processes: this one (window, tray, app tracking, Google Calendar sync, agent API) and the taskbar
 bar (`--bar`, started by this one and kept alive), so a stuck window never blanks the bar.
 Flags: --hidden (start without the window, used by Start with Windows), --bar (the taskbar bar only)."""
@@ -103,9 +103,8 @@ class Api:
                 current = s.task(t["task_id"])
             except KeyError:
                 pass
-        return {"today": d, "tasks": s.tasks(d), "carry": s.carry(), "focused": s.focused(d),
-                "timer": t, "current": current, "settings": s.settings(), "goals": self._goal_names(),
-                "review": self._review_to_show(d)}
+        return {"today": d, "tasks": s.tasks(d), "focused": s.focused(d),
+                "timer": t, "current": current, "settings": s.settings(), "goals": self._goal_names()}
 
     def _review_to_show(self, d):
         """Today's review once written; in the morning, yesterday's."""
@@ -118,6 +117,23 @@ class Api:
         if r and dt.datetime.now().hour < 12:
             return {"day": yday, "when": "Yesterday", **r}
         return None
+
+    def ai_brief(self):
+        """What the AI pop-up opens on: the day's review if there is one, else how today is going so far.
+        Every number is counted here; the model only ever writes the review's words."""
+        s = self._s
+        d = s.today()
+        tasks = s.tasks(d)
+        leaks = sorted((b for b in s.lane(d) if b["category"] == "distracted"), key=lambda b: -b["mins"])
+        leak = leaks[0] if leaks and leaks[0]["mins"] >= 5 else None
+        nxt = coach.first_open_task(s, self._timer())
+        st = s.settings()
+        return {"today": d, "review": self._review_to_show(d),
+                "focused": round(s.focused(d)), "goal_min": st["goal_min"],
+                "done": sum(1 for t in tasks if t["done"]), "total": len(tasks),
+                "leak": {"what": leak["label"], "start_min": leak["start_min"], "mins": round(leak["mins"])} if leak else None,
+                "next": nxt["title"] if nxt else None, "tracking": bool(st.get("tracking")),
+                "can_write": s.review(d) is None and s.summary(d)["total"] >= coach.REVIEW_MIN_TRACKED}
 
     def _goal_names(self):
         return [{"id": r["id"], "title": r["title"]} for r in self._s._all(
@@ -145,10 +161,6 @@ class Api:
 
     def delete_task(self, tid):
         self._s.delete_task(int(tid))
-        return True
-
-    def move_to_today(self):
-        self._s.move_to_today()
         return True
 
     def timer_start(self, task_id=None, mode=None):
@@ -384,8 +396,9 @@ class Api:
 
 
 STARTUP_LNK = os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup",
-                           "Deepcus.lnk")
-OLD_STARTUP_LNK = os.path.join(os.path.dirname(STARTUP_LNK), "Nook.lnk")      # the name before 1.3.0
+                           "Focus.lnk")
+OLD_STARTUP_LNKS = [os.path.join(os.path.dirname(STARTUP_LNK), n)            # names before 1.3.0 and 1.10.0
+                    for n in ("Nook.lnk", "Deepcus.lnk")]
 
 
 def hang_watch(every=2, wait_ms=5000):
@@ -415,7 +428,7 @@ def hang_watch(every=2, wait_ms=5000):
                 t, c = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
                 u.GetWindowTextW(h, t, 64)
                 u.GetClassNameW(h, c, 64)
-                if t.value.startswith("Deepcus") and c.value.startswith("WindowsForms"):
+                if (t.value == "Focus" or t.value.startswith("Deepcus")) and c.value.startswith("WindowsForms"):
                     found.append(h)
                     return False
             return True
@@ -615,12 +628,13 @@ def main():
             kernel32.SetEvent(ev)
         return
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("LiyanShanvel.Deepcus")
-    if os.path.exists(OLD_STARTUP_LNK):         # renamed from Nook: keep "start with Windows" working
-        try:
-            make_startup_shortcut()
-            os.remove(OLD_STARTUP_LNK)
-        except Exception:
-            pass
+    for old in OLD_STARTUP_LNKS:                # renamed (Nook, Deepcus): keep "start with Windows" working, once
+        if os.path.exists(old):
+            try:
+                make_startup_shortcut()
+                os.remove(old)
+            except Exception:
+                pass
     import bar
     bar_quit = kernel32.CreateEventW(None, True, False, bar.QUIT_EVENT)
     kernel32.ResetEvent(bar_quit)
@@ -642,7 +656,7 @@ def main():
 
     import webview
     hidden = "--hidden" in sys.argv
-    win = webview.create_window("Deepcus", os.path.join(RES, "ui", "index.html"), js_api=Api(store, acct, upd),
+    win = webview.create_window("Focus", os.path.join(RES, "ui", "index.html"), js_api=Api(store, acct, upd),
                                 width=1320, height=860, min_size=(1100, 700), background_color="#161618",
                                 hidden=hidden)
     state = {"quitting": False, "visible": not hidden}
@@ -702,9 +716,9 @@ def main():
         try:
             import pystray
             from PIL import Image
-            menu = pystray.Menu(pystray.MenuItem("Open Deepcus", lambda: show(), default=True),
-                                pystray.MenuItem("Quit Deepcus", quit_app))
-            pystray.Icon("Deepcus", Image.open(ICON), "Deepcus", menu).run()
+            menu = pystray.Menu(pystray.MenuItem("Open Focus", lambda: show(), default=True),
+                                pystray.MenuItem("Quit Focus", quit_app))
+            pystray.Icon("Focus", Image.open(ICON), "Focus", menu).run()
         except Exception:
             log_error("tray")
 

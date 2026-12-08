@@ -15,8 +15,6 @@ h1{font-weight:700;font-size:28px;letter-spacing:-.02em}
 #top{display:flex;align-items:center;height:76px;padding:20px 40px}
 #top>div{flex:1;display:flex;align-items:center}
 #top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:16px}
-.brand{font-weight:800;font-size:17px;margin-right:12px;letter-spacing:-.035em}.brand i{font-style:normal;color:var(--fg2)}.brand b{font-weight:inherit;color:#FF7A3D}
-h1.brand{font-size:inherit;margin-right:0}
 .date{font-size:13px;color:var(--fg2)}
 .tabs{justify-content:center;gap:4px}
 .tab{padding:6px 12px;border-radius:8px;font-size:13px;color:var(--fg2)}
@@ -31,8 +29,9 @@ h1.brand{font-size:inherit;margin-right:0}
 .arrow:hover{color:#fff}
 .tbtn{height:28px;padding:0 11px;border-radius:8px;background:rgba(255,255,255,.07);font-size:12px;font-weight:600;color:var(--fg)}
 .tbtn:hover{background:rgba(255,255,255,.12)}
-#top .tbtn+.arrow{margin-left:8px}#top .arrow+.arrow{margin-left:2px}#top .arrow+.date{margin-left:10px;font-size:14px;font-weight:600;color:var(--fg);white-space:nowrap}
-.brand,.tbtn{white-space:nowrap}
+.calnav{display:flex;align-items:center;gap:2px}.calnav .tbtn{margin-right:6px}
+.navdate{margin-left:10px;font-size:14px;font-weight:600;color:var(--fg);white-space:nowrap}
+.tbtn{white-space:nowrap}
 #main{height:calc(100% - 76px);padding:0 40px}
 
 /* shared rows */
@@ -113,9 +112,6 @@ body.hasupd #upd{display:flex}body.hasupd #main{height:calc(100% - 112px)}body.h
   color:#fff;font:inherit;font-size:13px;line-height:1.5;padding:9px 11px;outline:none}
 .row .lenin{width:44px;height:22px;border-radius:6px;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:11px;text-align:center;outline:none;flex-shrink:0}
 .list{flex:1;max-width:560px;overflow-y:auto;padding-bottom:40px}
-.carry{background:var(--card);border-radius:14px;padding:16px 18px;margin-bottom:26px}
-.carry .head{display:flex;align-items:center;margin-bottom:8px}.carry .head .cap{flex:1}
-.carry .item{font-size:13px;color:rgba(255,255,255,.75);padding:4px 0}
 .small{height:30px;padding:0 12px;border-radius:8px;background:#fff;color:#161618;font-size:12px;font-weight:600}
 .dayone{padding-top:40px}
 .dayone h1{font-size:32px}.dayone .sub{margin:8px 0 22px}
@@ -126,8 +122,8 @@ body.hasupd #upd{display:flex}body.hasupd #main{height:calc(100% - 112px)}body.h
 .ctasks .cap.lbl{display:block;margin:22px 0 4px}
 .ctasks .row[draggable=true]{cursor:grab}
 .day{flex:1;display:flex;flex-direction:column;min-width:0}
-.heads{display:flex;gap:12px;padding-left:52px;height:18px;margin-bottom:10px;flex-shrink:0}
-.heads .cap:first-child{flex:1}.heads .cap:last-child{width:150px}
+.heads{display:flex;align-items:flex-end;gap:12px;padding-left:52px;height:28px;margin-bottom:10px;flex-shrink:0}
+.heads .calnav{flex:1}.heads .cap:last-child{width:150px;padding-bottom:2px}
 .tlwrap{flex:1;overflow-y:auto;padding-bottom:20px;min-height:0;scrollbar-width:none}
 .tlwrap::-webkit-scrollbar{display:none}
 .tl{display:flex;position:relative}
@@ -191,6 +187,7 @@ background:repeating-linear-gradient(to bottom,var(--line) 0,var(--line) 1px,tra
 
 /* ---------- Calendar: week ---------- */
 .wkhead{padding-top:12px}
+.wkhead .calnav,.mo .calnav{margin-bottom:14px}
 .wk{display:flex;gap:10px;margin-top:22px;height:calc(100% - 128px)}
 .col{flex:1;min-width:0;border-radius:12px;padding:14px 12px;display:flex;flex-direction:column}
 .col.today{background:var(--card)}
@@ -234,8 +231,6 @@ background:repeating-linear-gradient(to bottom,var(--line) 0,var(--line) 1px,tra
 .planbtn{margin-top:14px;background:transparent;color:var(--fg2);border:1px solid rgba(255,255,255,.14);transition:color .12s,border-color .12s}
 .planbtn:hover{color:#fff;border-color:rgba(255,255,255,.3)}
 .planbtn:disabled{opacity:.6;cursor:default}
-.review{margin-top:26px;padding-top:16px;border-top:1px solid rgba(255,255,255,.08)}
-.sec .review{margin-top:0;padding-top:0;border-top:0}
 .rvline{display:flex;gap:12px;margin-top:9px;font-size:13px;line-height:19px}
 .rvline span{width:72px;flex-shrink:0;color:var(--fg3)}
 .rvline p{margin:0;color:rgba(255,255,255,.86)}

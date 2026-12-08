@@ -1,5 +1,6 @@
 'use strict';
-/* Chat (1.8): talk to the local AI on this PC. Chats left, one conversation right.
+/* The AI pop-up (1.10, was the Chat tab): the mark in the bottom-right corner opens a small panel that
+   starts on today's review, or on how today is going. Talk to the local AI on this PC below it.
    Pictures come in by paste, drop or the clip button; replies stream in by polling the Python side. */
 
 const CI = {
@@ -11,13 +12,13 @@ const CI = {
   dot: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2l2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 const CHAT_SUGG = [
-  ['Plan my day', 'Look at my tasks for today and help me plan the day.'],
-  ['What did I get done?', 'What did I get done today? Keep it short.'],
+  ['Plan the rest of my day', 'Look at my open tasks and the time left today. Give me a short plan for the rest of the day.'],
+  ['Why did I drift?', 'Look at my focus today. Where did time leak, and what is one thing I can do about it right now? Keep it short.'],
   ['Explain a screenshot', null],
-  ['Help me write a message', 'Help me write a short, friendly message. Ask me who it is for first.'],
 ];
 const chatPics = new Map();                      // picture id -> data URL, so reloads never fetch twice
 Object.assign(S, { chatId: null, chatImgs: [], chatThink: false, chatJob: null, chatAI: null, chatLive: null });
+const AI = { open: false, chat: null, brief: null, last: 0 };   // the pop-up's own state, apart from the page's S.d
 
 /* ---------- Markdown, the small safe subset a model writes ---------- */
 function mdInline(s) {
@@ -96,64 +97,79 @@ function md(src) {
   return out.join('');
 }
 
-/* ---------- screens ---------- */
-async function chatLoad() {
-  const d = await call('chat_data', S.chatId);
-  if (!d.chat) S.chatId = null;
-  return d;
+/* ---------- the pop-up ---------- */
+const AIX = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>';
+function aiMount() {                             // the corner button lives outside #main, so page redraws never touch it
+  const box = $('#ai');
+  box.innerHTML = `<button id="aibtn" data-act="aitoggle" title="Ask (Ctrl J)"><img src="logo.png" alt="" width="44" height="44"></button>`;
 }
-function chatWhen(ts) {
-  const d = new Date(ts * 1000), t = iso(d);
-  if (t === S.today) return hm(d.getHours() * 60 + d.getMinutes()) + ' ' + half(d.getHours() * 60);
-  if (t === addDays(S.today, -1)) return 'Yesterday';
-  return `${d.getDate()} ${MON[d.getMonth()].slice(0, 3)}`;
-}
-function chatListHTML() {
-  const list = S.d.chats || [];
-  if (!list.length) return '<div class="cnone">Your chats show here.</div>';
-  return list.map(c => `<div class="citem ${c.id === S.chatId ? 'on' : ''}" data-act="copen" data-id="${c.id}">
-      <span class="ct">${esc(c.title || 'New chat')}</span><span class="cd">${chatWhen(c.updated)}</span>
-      <button class="cdel" data-act="cdel" data-id="${c.id}" title="Delete chat">${CI.trash}</button></div>`).join('');
-}
-function chatShell() {
-  return `<div class="chat">
-    <section class="clist">
-      <button class="nnew" data-act="cnew">${CHAT_PLUS} New chat <kbd>Ctrl N</kbd></button>
-      <div class="citems" id="citems">${chatListHTML()}</div>
-    </section>
-    <section class="cmain" id="cmain">
-      <div class="cscroll" id="cscroll"><div class="cthread" id="cthread"></div></div>
-      <div class="cdock">
-        <div class="ccomp" id="ccomp">
-          <div class="cimgs" id="cimgs"></div>
-          <textarea id="cin" rows="1" placeholder="Ask anything, or paste a picture" spellcheck="true"></textarea>
-          <div class="crow">
-            <button class="cico" data-act="cattach" title="Add a picture">${CI.clip}</button>
-            <button class="cpill ${S.chatThink ? 'on' : ''}" id="cthinkbtn" data-act="cthink" title="Think step by step first: slower, better on hard problems">${CI.think}<span>Think</span></button>
-            <span class="cspace"></span>
-            <span class="cstat" id="cstat"></span>
-            <button class="csend" id="csend" data-act="csend" title="Send (Enter)">${CI.up}</button>
-          </div>
-          <input type="file" id="cfile" accept="image/*" multiple hidden>
-        </div>
-        <div class="cfoot">Runs on this PC with ${esc((S.chatAI && S.chatAI.model) || 'Qwen')}. Works offline. Nothing leaves your computer.</div>
-      </div>
-      <div class="cdrop">Drop a picture</div>
-    </section>
-  </div>`;
-}
-function chatRender(m) {
-  const c = S.d.chat, key = c ? String(c.id) : 'new';
-  if ($('#cthread') && m.dataset.cid === key) {            // a reload: keep the page, redraw the list
-    $('#citems').innerHTML = chatListHTML();
-    if (!S.chatJob && c && c.messages.length !== +m.dataset.n) drawThread();
-    return;
-  }
-  m.innerHTML = chatShell();
-  m.dataset.cid = key;
-  drawThread(); drawImgs(); sizeInput(); setSend();
-  $('#cin').focus();
+async function aiOpen() {
+  if (AI.open) return;
+  AI.open = true;
+  // pick up where you left off only if you were just talking; otherwise start on today
+  if (S.chatId && !S.chatJob && Date.now() - AI.last > 10 * 60 * 1000) S.chatId = null;
+  $('#ai').insertAdjacentHTML('beforeend', aiPanel());
+  requestAnimationFrame(() => $('#aipanel') && $('#aipanel').classList.add('on'));
+  drawImgs(); sizeInput(); setSend();
+  await aiRefresh();
+  $('#cin') && $('#cin').focus();
   chatStatus();
+}
+function aiClose() {
+  const p = $('#aipanel'); if (!p) return;
+  AI.open = false;
+  p.classList.remove('on'); p.classList.add('off');
+  setTimeout(() => p.remove(), 160);
+}
+async function aiRefresh() {
+  const [d, b] = await Promise.all([
+    S.chatId ? call('chat_data', S.chatId).catch(() => null) : null,
+    call('ai_brief').catch(() => AI.brief)]);
+  AI.chat = d && d.chat ? d.chat : null;
+  if (!AI.chat) S.chatId = null;
+  AI.brief = b;
+  drawThread();
+}
+function aiPanel() {
+  return `<section id="aipanel">
+    <div class="aihead"><span class="aititle">${S.chatId ? 'Chat' : 'Today'}</span>
+      <button class="aiic" data-act="cnew" title="New chat (Ctrl N)">${CHAT_PLUS}</button>
+      <button class="aiic" data-act="aiclose" title="Close (Esc)">${AIX}</button></div>
+    <div class="cscroll" id="cscroll"><div class="cthread" id="cthread"></div></div>
+    <div class="cdock">
+      <div class="ccomp" id="ccomp">
+        <div class="cimgs" id="cimgs"></div>
+        <textarea id="cin" rows="1" placeholder="Ask anything, or paste a picture" spellcheck="true"></textarea>
+        <div class="crow">
+          <button class="cico" data-act="cattach" title="Add a picture">${CI.clip}</button>
+          <button class="cpill ${S.chatThink ? 'on' : ''}" id="cthinkbtn" data-act="cthink" title="Think step by step first: slower, better on hard problems">${CI.think}<span>Think</span></button>
+          <span class="cspace"></span>
+          <span class="cstat" id="cstat"></span>
+          <button class="csend" id="csend" data-act="csend" title="Send (Enter)">${CI.up}</button>
+        </div>
+        <input type="file" id="cfile" accept="image/*" multiple hidden>
+      </div>
+    </div>
+    <div class="cdrop">Drop a picture</div>
+  </section>`;
+}
+function setTitle() { const t = $('#aipanel .aititle'); if (t) t.textContent = S.chatId ? 'Chat' : 'Today'; }
+
+/* today, in a few calm lines: the review once it is written, otherwise the day so far */
+function briefHTML() {
+  const b = AI.brief; if (!b) return '';
+  const line = (l, v) => v ? `<div class="rvline"><span>${l}</span><p>${esc(v)}</p></div>` : '';
+  const r = b.review;
+  const tasks = b.total ? `${b.done} of ${plural(b.total, 'task')} done` : 'No tasks yet';
+  if (r) return `<div class="aibrief"><span class="cap">${r.when === 'Yesterday' ? "Yesterday's review" : "Today's review"}</span>
+      ${line('Went well', r.good)}${line('Leaked', r.leak)}${line('Tomorrow', r.change)}
+      ${r.when === 'Today' ? `<div class="aifoot">${dur(b.focused)} of focus. ${tasks}.</div>` : ''}</div>`;
+  const leak = b.leak ? `${b.leak.what}, ${dur(b.leak.mins)} at ${hm(b.leak.start_min)} ${half(b.leak.start_min)}`
+    : b.tracking && b.focused ? 'Nothing big so far' : '';
+  return `<div class="aibrief">
+      <div class="aibig" style="margin-top:0"><b>${dur(b.focused)}</b> of focus, out of ${dur(b.goal_min)}</div>
+      ${line('Tasks', tasks)}${line('Leaked', leak)}${line('Next', b.next)}
+      ${b.can_write ? '<button class="link aiwrite" data-act="airev">Write today\'s review now</button>' : ''}</div>`;
 }
 function userHTML(x, urls) {
   const pics = urls ? urls.map(u => `<img src="${u}" alt="">`).join('')
@@ -174,16 +190,15 @@ function aiHTML(x, last) {
     <div class="cacts"><button data-act="ccopy" data-mid="${x.id}">Copy</button>${last ? '<button data-act="cretry">Retry</button>' : ''}</div></div>`;
 }
 function emptyHTML() {
-  return `<div class="cempty">
-    <div class="chello">What can I help with?</div>
-    <div class="csub">Ask anything. Paste a screenshot of a problem and ask about it. It can read your tasks and notes, and add tasks for you.</div>
+  return `<div class="cempty">${briefHTML()}
     <div class="csugg">${CHAT_SUGG.map((s, i) => `<button data-act="csugg" data-i="${i}">${esc(s[0])}</button>`).join('')}</div>
     <div class="caioff" id="caioff"></div>
   </div>`;
 }
 function drawThread() {
-  const box = $('#cthread'), c = S.d.chat, msgs = c ? c.messages : [];
-  $('#main').dataset.n = msgs.length;
+  const box = $('#cthread'); if (!box) return;
+  const msgs = AI.chat ? AI.chat.messages : [];
+  setTitle();
   if (!msgs.length) { box.innerHTML = emptyHTML(); drawAIOff(); return; }
   const lastAi = msgs.map(x => x.role).lastIndexOf('assistant');
   box.innerHTML = msgs.map((x, i) => x.role === 'user' ? userHTML(x) : aiHTML(x, i === lastAi && i === msgs.length - 1)).join('');
@@ -203,7 +218,7 @@ function scrollEnd(force) {
 }
 function sizeInput() {
   const t = $('#cin'); if (!t) return;
-  t.style.height = 'auto'; t.style.height = Math.min(220, t.scrollHeight) + 'px';
+  t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px';
 }
 function setSend() {
   const b = $('#csend'); if (!b) return;
@@ -279,15 +294,12 @@ async function chatSend(text) {
   let j;
   try { j = await call('chat_send', S.chatId, text, pics.map(p => p.data), S.chatThink); }
   catch (e) { box.lastElementChild.remove(); if (inp) { inp.value = text; sizeInput(); } S.chatImgs = pics; drawImgs(); return; }
-  if (!S.d.chats.some(c => c.id === j.chat_id)) {          // a new chat shows in the list at once
-    S.d.chats.unshift({ id: j.chat_id, title: text.trim().split(/\s+/).slice(0, 6).join(' ') || 'Picture', updated: Date.now() / 1000 });
-  }
+  AI.last = Date.now();
   follow(j);
-  $('#citems').innerHTML = chatListHTML();
 }
 async function follow(j) {
   S.chatJob = j.id; S.chatLive = j;
-  if (S.chatId !== j.chat_id) { S.chatId = j.chat_id; $('#main').dataset.cid = String(j.chat_id); }
+  S.chatId = j.chat_id; setTitle();
   setSend(); drawLive(j);
   let v = j;
   while (!v.done) {
@@ -295,17 +307,12 @@ async function follow(j) {
     try { v = await api.chat_poll(j.id); } catch (e) { v = { ...v, done: true, error: 'Lost the reply. Try again.' }; }
     S.chatLive = v; drawLive(v);
   }
-  S.chatJob = null; S.chatLive = null;
+  S.chatJob = null; S.chatLive = null; AI.last = Date.now();
+  if (v.changed) { toast('Done. Your day is updated.'); load().catch(() => {}); }
   if (v.error) { setSend(); return; }
-  if (S.tab !== 'chat') return;
   const d = await call('chat_data', S.chatId).catch(() => null);
-  if (d && S.tab === 'chat') {
-    S.d = d;
-    if (d.chat && S.chatId === d.chat.id) drawThread();
-    $('#citems').innerHTML = chatListHTML();
-  }
+  if (d && d.chat && AI.open && S.chatId === d.chat.id) { AI.chat = d.chat; drawThread(); }
   setSend();
-  if (v.changed) toast('Done. Your day is updated.');
 }
 
 /* ---------- pictures: shrink to 1280 px JPEG before they go anywhere ---------- */
@@ -344,14 +351,20 @@ function viewPic(src) {
 
 /* ---------- actions ---------- */
 Object.assign(ACT, {
-  cnew: () => { if (S.tab !== 'chat') { S.tab = 'chat'; } S.chatId = null; S.d = { ...S.d, chat: null }; $('#main').dataset.cid = ''; render(); },
-  copen: el => { const id = +el.dataset.id; if (id === S.chatId) return; S.chatId = id; load(); },
-  cdel: el => twice(el, async () => {
-    const id = +el.dataset.id;
-    await call('chat_delete', id);
-    if (S.chatId === id) { S.chatId = null; $('#main').dataset.cid = ''; }
-    load();
-  }),
+  aitoggle: () => (AI.open ? aiClose() : aiOpen()),
+  aiclose: () => aiClose(),
+  cnew: () => {
+    if (!AI.open) return aiOpen();
+    S.chatId = null; AI.chat = null; S.chatImgs = []; drawImgs(); drawThread();
+    call('ai_brief').then(b => { AI.brief = b; if (!AI.chat) drawThread(); }).catch(() => {});
+    $('#cin') && $('#cin').focus();
+  },
+  airev: async el => {
+    el.disabled = true; el.textContent = 'Writing…';
+    try { await call('write_review'); } catch (e) { /* call() already said why */ }
+    AI.brief = await call('ai_brief').catch(() => AI.brief);
+    if (!AI.chat) drawThread();
+  },
   csend: () => (S.chatJob ? call('chat_stop', S.chatJob) : chatSend()),
   cthink: el => { S.chatThink = !S.chatThink; el.classList.toggle('on', S.chatThink); toast(S.chatThink ? 'Thinks first: slower, better on hard problems' : 'Quick answers'); },
   cattach: () => $('#cfile').click(),
@@ -362,43 +375,47 @@ Object.assign(ACT, {
     chatSend(s[1]);
   },
   ccopy: el => {
-    const c = S.d.chat && S.d.chat.messages.find(x => String(x.id) === el.dataset.mid);
+    const c = AI.chat && AI.chat.messages.find(x => String(x.id) === el.dataset.mid);
     if (c) copyText(c.content);
   },
   ccopycode: el => copyText(el.closest('.ccode').querySelector('code').textContent),
   cretry: async () => {
     if (S.chatJob || !S.chatId) return;
     const live = $('#clive'); if (live) live.remove();
-    const msgs = S.d.chat ? S.d.chat.messages : [];
+    const msgs = AI.chat ? AI.chat.messages : [];
     if (msgs.length && msgs[msgs.length - 1].role === 'assistant') { msgs.pop(); drawThread(); }
     follow(await call('chat_retry', S.chatId));
   },
   cstartai: () => startAI(),
 });
 
+const inPanel = e => AI.open && e.target && e.target.closest && e.target.closest('#aipanel');
 document.addEventListener('input', e => { if (e.target.id === 'cin') { sizeInput(); setSend(); } });
 document.addEventListener('change', e => { if (e.target.id === 'cfile') { addPics(e.target.files); e.target.value = ''; } });
 document.addEventListener('keydown', e => {
-  if (S.tab !== 'chat' || e.isComposing) return;
+  if (e.isComposing) return;
   if ($('#cview')) { if (e.key === 'Escape') $('#cview').remove(); return; }
-  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); ACT.cnew(); return; }
-  if (e.key === 'Escape' && S.chatJob) { e.preventDefault(); call('chat_stop', S.chatJob); return; }
-  if (e.target.id === 'cin' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); return; }
-  if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && !e.target.matches('input, textarea, [contenteditable=true]') && $('#cin')) $('#cin').focus();
-});
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'j') { e.preventDefault(); ACT.aitoggle(); return; }
+  if (!AI.open) return;
+  const mine = inPanel(e);                       // keys typed in the pop-up never reach the page (Backspace, Delete)
+  if (mine) e.stopPropagation();
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); e.stopPropagation(); ACT.cnew(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (S.chatJob) call('chat_stop', S.chatJob); else aiClose(); return; }
+  if (e.target.id === 'cin' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); }
+}, true);
 document.addEventListener('paste', e => {
-  if (S.tab !== 'chat') return;
+  if (!inPanel(e)) return;
   const files = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/'));
   if (files.length) { e.preventDefault(); addPics(files); }
 });
 document.addEventListener('dragover', e => {
-  if (S.tab !== 'chat' || !e.target.closest('#cmain') || ![...(e.dataTransfer.types || [])].includes('Files')) return;
-  e.preventDefault(); $('#cmain').classList.add('dropping');
+  if (!inPanel(e) || ![...(e.dataTransfer.types || [])].includes('Files')) return;
+  e.preventDefault(); $('#aipanel').classList.add('dropping');
 });
-document.addEventListener('dragleave', e => { if (S.tab === 'chat' && e.target.id === 'cmain' || e.target.classList?.contains('cdrop')) $('#cmain')?.classList.remove('dropping'); });
+document.addEventListener('dragleave', e => { if (AI.open && (e.target.id === 'aipanel' || e.target.classList?.contains('cdrop'))) $('#aipanel')?.classList.remove('dropping'); });
 document.addEventListener('drop', e => {
-  if (S.tab !== 'chat' || !e.target.closest('#cmain')) return;
-  e.preventDefault(); $('#cmain').classList.remove('dropping');
+  if (!inPanel(e)) return;
+  e.preventDefault(); $('#aipanel').classList.remove('dropping');
   addPics(e.dataTransfer.files);
 });
 document.addEventListener('click', e => {
@@ -407,6 +424,7 @@ document.addEventListener('click', e => {
   const sum = e.target.closest('#clive .cthink summary');
   if (sum) S.chatThinkOpen = !sum.parentElement.open;
 });
+aiMount();
 
 async function copyText(text) {                     // moved here from notes.js when Notes left Deepcus
   try { await navigator.clipboard.writeText(text); }

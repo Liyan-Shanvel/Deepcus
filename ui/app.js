@@ -1,5 +1,5 @@
 'use strict';
-/* Deepcus screens. One store behind it: a task, a calendar block and a focus session are one item. */
+/* Focus screens. One store behind it: a task, a calendar block and a focus session are one item. */
 
 const START = 6, END = 24, H = 48, SNAP = 15;           // day grid: 6 AM to midnight, 48 px per hour
 const $ = s => document.querySelector(s);
@@ -106,7 +106,6 @@ function render() {
   const keep = $('.tlwrap') ? $('.tlwrap').scrollTop : null;
   if (S.tab === 'today') m.innerHTML = todayHTML();
   else if (S.tab === 'calendar') m.innerHTML = S.view === 'day' ? calDayHTML() : S.view === 'week' ? weekHTML() : monthHTML();
-  else if (S.tab === 'chat') chatRender(m);
   else {
     const pg = $('.page'), keepY = pg && S.lastTab === S.tab + S.habit + S.goal ? pg.scrollTop : 0;
     m.innerHTML = moreHTML();
@@ -121,34 +120,40 @@ function render() {
 }
 
 function renderTop() {
-  const tabs = ['Today', 'Calendar', 'Chat', 'Habits', 'Goals', 'Vision', 'Progress'];
-  let date = shortDay(S.today), right = '', nav = '';
+  const tabs = ['Today', 'Calendar', 'Habits', 'Goals', 'Vision', 'Progress'];
+  let date = shortDay(S.today), right = '';
   if (S.tab === 'calendar') {
-    if (S.view === 'week') {
-      const a = parse(monday(S.date)), b = parse(addDays(monday(S.date), 6));
-      date = a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MON[b.getMonth()].slice(0, 3)}`
-        : `${a.getDate()} ${MON[a.getMonth()].slice(0, 3)} – ${b.getDate()} ${MON[b.getMonth()].slice(0, 3)}`;
-    } else if (S.view === 'month') { const d = parse(S.date); date = `${MON[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; }
-    else date = shortDay(S.date);
-    nav = `<button class="tbtn" data-act="gotoday">Today</button>
-      <button class="arrow" data-act="step" data-v="-1" title="Back">${ICON.left}</button>
-      <button class="arrow" data-act="step" data-v="1" title="Next">${ICON.right}</button>`;
+    date = '';                                  // the date and its arrows sit on the calendar itself (calNav)
     right = `<div class="seg">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, l]) =>
       `<button class="${S.view === v ? 'on' : ''}" data-act="view" data-v="${v}">${l}</button>`).join('')}</div>`;
   } else if (S.tab === 'today' && S.d && S.d.focused !== undefined) {
     right = `<span class="goal"><b>${dur(S.d.focused)}</b> of ${dur(S.settings.goal_min)}</span>`;
   } else if (MORE_TABS.includes(S.tab)) ({ date, right } = moreTop());
   right += `<button class="gear" data-act="settings" title="Settings">${ICON.gear}</button>`;
-  $('#top').innerHTML = `<div><span class="brand">deep<i>cus</i><b>.</b></span>${nav}<span class="date">${date}</span></div>
+  $('#top').innerHTML = `<div><span class="date">${date}</span></div>
     <div class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t.toLowerCase() ? 'on' : ''}" data-act="tab" data-v="${t.toLowerCase()}">${t}</button>`).join('')}</div>
     <div class="right">${right}</div>`;
+}
+
+/* Today, back, next and the date: right above the calendar it moves */
+function calNav() {
+  let label;
+  if (S.view === 'week') {
+    const a = parse(monday(S.date)), b = parse(addDays(monday(S.date), 6));
+    label = a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MON[b.getMonth()].slice(0, 3)}`
+      : `${a.getDate()} ${MON[a.getMonth()].slice(0, 3)} – ${b.getDate()} ${MON[b.getMonth()].slice(0, 3)}`;
+  } else if (S.view === 'month') { const d = parse(S.date); label = `${MON[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; }
+  else label = shortDay(S.date);
+  return `<div class="calnav"><button class="tbtn" data-act="gotoday">Today</button>
+    <button class="arrow" data-act="step" data-v="-1" title="Back">${ICON.left}</button>
+    <button class="arrow" data-act="step" data-v="1" title="Next">${ICON.right}</button><span class="navdate">${label}</span></div>`;
 }
 
 /* ---------- shared bits ---------- */
 const running = id => S.timer && S.timer.running && S.timer.task_id === id;
 function findTask(id) {
   id = Number(id);
-  const pools = [S.d.tasks || [], S.d.carry || [], S.d.current ? [S.d.current] : []];
+  const pools = [S.d.tasks || [], S.d.current ? [S.d.current] : []];
   for (const p of pools) { const t = p.find(x => x.id === id); if (t) return t; }
   return null;
 }
@@ -227,19 +232,14 @@ function todayHTML() {
     `<button class="${t.mode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
 
   let list;
-  const carry = d.carry.length ? `<div class="carry"><div class="head"><span class="cap">From yesterday</span>
-      <button class="small" data-act="movecarry">Move all to today</button></div>
-      ${d.carry.slice(0, 4).map(x => `<div class="item">${esc(x.title)}</div>`).join('')}
-      ${d.carry.length > 4 ? `<div class="item" style="color:var(--fg3)">+ ${d.carry.length - 4} more</div>` : ''}</div>` : '';
-  if (!tasks.length && !d.carry.length) {
+  if (!tasks.length) {
     list = `<div class="dayone"><h1>What's today about?</h1><div class="sub">Write 1 to 3 things you want done. Press Enter after each.</div>${addRow(S.today, 'The first thing...')}</div>`;
     S.refocus = S.refocus || `#add-${S.today}`;
   } else {
-    list = `${carry}<span class="cap">Today</span><div style="margin-top:6px">${tasks.map(x => taskRow(x, { rowAct: 'start' })).join('')}</div>
-      ${addRow(S.today)}<div class="hint">Click a task to start it. Double-click to rename. Right-click for more. Give it a time in Calendar.</div>
+    list = `<span class="cap">Today</span><div style="margin-top:6px">${tasks.map(x => taskRow(x, { rowAct: 'start' })).join('')}</div>
+      ${addRow(S.today)}
       <button class="small planbtn" data-act="plantmr" title="Moves open tasks to tomorrow and times them: hardest work in your best hours, around meetings">Plan tomorrow</button>`;
   }
-  list += reviewHTML(d.review);
   return `<div class="todaytab"><section class="focus">
       <div class="ring">${ringSVG()}<div class="center">${center}</div></div>
       <div class="on-what">${onWhat}<span class="sub">${done} of ${plural(tasks.length, 'task')} done</span></div>
@@ -247,13 +247,7 @@ function todayHTML() {
     <section class="list">${list}</section></div>`;
 }
 
-/* ---------- the coach: review, work log ---------- */
-function reviewHTML(r, day) {
-  if (!r) return '';
-  const line = (k, l) => r[k] ? `<div class="rvline"><span>${l}</span><p>${esc(r[k])}</p></div>` : '';
-  return `<div class="review"><span class="cap">${r.when ? esc(r.when) + "'s review" : 'Review'}</span>
-    ${line('good', 'Went well')}${line('leak', 'Leaked')}${line('change', 'Tomorrow')}</div>`;
-}
+/* ---------- the coach: work log ---------- */
 function journalHTML(list) {
   if (!list || !list.length) return '';
   return `<div class="sec"><span class="cap">What you did</span>${list.map(j =>
@@ -284,14 +278,13 @@ function sideHTML(isToday) {
       <button class="link" data-act="tracking" data-v="1">Turn it on</button>${meet}</div>`;
   if (S.date > d.today) return `<div class="side">${cap}<div class="quiet">Nothing yet. This day hasn't happened.</div>${meet}</div>`;
   const sm = d.summary;
-  if (sm.total < 1) return `<div class="side">${cap}<div class="quiet">Nothing tracked yet. Deepcus notes which app is in front while you work. It stays on this PC.</div>${meet}</div>`;
+  if (sm.total < 1) return `<div class="side">${cap}<div class="quiet">Nothing tracked yet. Focus notes which app is in front while you work. It stays on this PC.</div>${meet}</div>`;
   const row = (c, l, v) => `<div class="kv"><i class="dot" style="background:${c}"></i><span>${l}</span><b>${dur(v)}</b></div>`;
   return `<div class="side">${cap}<div class="bignum">${dur(sm.total)}</div>
     <div class="bar">${sm.focus ? `<i style="flex:${sm.focus};background:#fff"></i>` : ''}${sm.distracted ? `<i style="flex:${sm.distracted};background:var(--red)"></i>` : ''}${sm.other ? `<i style="flex:${sm.other};background:rgba(255,255,255,.25)"></i>` : ''}</div>
     ${row('#fff', 'Focus', sm.focus)}${row('var(--red)', 'Distracted', sm.distracted)}${row('rgba(255,255,255,.25)', 'Other', sm.other)}
     <div class="sec"><span class="cap">Top apps</span>${sm.apps.map(a => `<div class="kv q"><span>${esc(a.app)}</span><b>${dur(a.mins)}</b></div>`).join('')}</div>
     ${journalHTML(d.journal)}
-    ${d.review ? `<div class="sec">${reviewHTML(d.review)}</div>` : sm.total >= 30 ? `<div class="sec"><button class="link" style="margin:0" data-act="review" data-day="${esc(d.day)}">Write the day's review</button></div>` : ''}
     ${meet}
     <div class="sec"><button class="link" style="margin:0;color:var(--fg3);font-weight:500" data-act="tracking" data-v="0">Turn off tracking</button></div></div>`;
 }
@@ -318,7 +311,7 @@ function calDayHTML() {
       ${tasks.map(x => taskRow(x, { drag: true, chip: true })).join('')}
       ${addRow(S.date, 'Add a task')}
       <div class="hint">Drag a task onto the day to give it a time. Drag a block up or down to change its time. Right-click for more.</div></section>
-    <section class="day"><div class="heads"><span class="cap">Plan</span><span class="cap">What happened</span></div>
+    <section class="day"><div class="heads">${calNav()}<span class="cap">What happened</span></div>
       <div class="tlwrap"><div class="tl" style="height:${(END - START) * H}px">
         <div class="hours" style="position:relative">${hours.join('')}</div>
         <div class="lanes"><div class="plan" id="plan">${meetBlocks}${timed.map(blockHTML).join('')}</div>
@@ -481,7 +474,7 @@ function weekHTML() {
       <div class="foot">${foot}</div></div>`;
   }).join('');
   const nT = d.tasks.length, nM = d.meetings.length, ad = parse(a);
-  return `<div class="wkhead"><h1>${hasToday ? 'This week' : `Week of ${ad.getDate()} ${MON[ad.getMonth()].slice(0, 3)}`}</h1>
+  return `<div class="wkhead">${calNav()}<h1>${hasToday ? 'This week' : `Week of ${ad.getDate()} ${MON[ad.getMonth()].slice(0, 3)}`}</h1>
       <div class="sub" style="margin-top:4px">${plural(nT, 'thing')} planned${nM ? `, ${plural(nM, 'call')}` : ''}. ${dur(focus)} of focus${hasToday ? ' so far' : ''}.</div></div>
     <div class="wk">${cols}</div>
     <div class="hint" style="margin-top:12px">Drag a thing to another day to move it. Right-click it for more. Click a date to open that day.</div>`;
@@ -527,7 +520,7 @@ function monthHTML() {
       <div class="foot" style="margin-top:10px"><input id="moadd" data-addday="${sel}" placeholder="+ Add a task, Enter"></div>
       <div class="btns" style="margin-top:18px"><button class="btn main" data-act="openday" data-day="${sel}">Open this day</button></div></div>`;
   }
-  return `<div class="cal"><section class="mo"><h1>${MON[mon]}</h1>
+  return `<div class="cal"><section class="mo">${calNav()}<h1>${MON[mon]}</h1>
       <div class="sub" style="margin-top:4px">The bar under a day is focus time against your ${dur(goal)} goal.</div>
       <div class="mhead">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div>
       <div class="mgrid">${cells}</div></section>${side}</div>`;
@@ -593,7 +586,6 @@ const ACT = {
   tlen: el => { S.tlen = Number(el.dataset.id); S.refocus = '#tlenin'; render(); },
   note: el => { const id = Number(el.dataset.id); S.note = S.note === id ? null : id; render(); },
   unlabel: async () => { await call('timer_unlabel'); S.refocus = '#focusname'; load(); },
-  movecarry: async () => { await call('move_to_today'); load(); },
   plantmr: async el => {
     el.disabled = true; el.textContent = 'Planning…';
     try {
@@ -603,11 +595,6 @@ const ACT = {
       toast(`Planned ${plural(r.placed.length, 'task')} for tomorrow${first ? `, starting ${hm(first.start_min)} ${half(first.start_min)}` : ''}`,
         async () => { await call('undo_plan'); load(); });
     } catch (e) { /* call() already said why */ }
-    load();
-  },
-  review: async el => {
-    el.disabled = true; el.textContent = 'Writing…';
-    try { await call('write_review', el.dataset.day); } catch (e) { /* call() already said why */ }
     load();
   },
   openday: el => { S.tab = 'calendar'; S.view = 'day'; S.date = el.dataset.day; S.sel = null; load(); },

@@ -90,7 +90,7 @@ class Account:
     def sign_in(self):
         """Opens the browser for Google sign-in. Runs in the background; the screen polls status()."""
         if not os.path.exists(CLIENT):
-            self.error = "This copy of Deepcus has no Google sign-in key yet (google_client.json)."
+            self.error = "This copy of Focus has no Google sign-in key yet (google_client.json)."
             return self.status()
         with self.lock:
             if self.busy:
@@ -107,7 +107,7 @@ class Account:
             creds = flow.run_local_server(
                 port=0, open_browser=True, timeout_seconds=300, prompt="select_account",
                 authorization_prompt_message="",
-                success_message="Signed in. You can close this tab and go back to Deepcus.")
+                success_message="Signed in. You can close this tab and go back to Focus.")
             info = AuthorizedSession(creds).get(USERINFO, timeout=20).json()
             email = (info.get("email") or "").lower()
             if not (info.get("email_verified") and allowed(email)):
@@ -116,7 +116,7 @@ class Account:
             owner = self.s._get("owner", None)
             if owner and owner != email:
                 self._revoke(creds)
-                raise PermissionError(f"This Deepcus belongs to {owner}. Sign in with that account.")
+                raise PermissionError(f"This copy of Focus belongs to {owner}. Sign in with that account.")
             self._save(creds)
             self.s._set("owner", email)
             self.s._set("account", {"email": email, "name": info.get("name") or email.split("@")[0]})

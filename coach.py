@@ -119,7 +119,7 @@ JOURNAL_SYSTEM = (
     "from the windows they had open and the minutes in each.\n"
     "Rules: at most 8 words. Name the real project, company, document or topic from the window titles, e.g. "
     "'Job hunt: applied to SigNoz and DRG', 'Notes app: pop-up design', 'Cold email copy for coffee lane'.\n"
-    "Apps like Terminal, Chrome, VS Code, Deepcus, ChatGPT, Gemini or Grok are tools, not the topic: never "
+    "Apps like Terminal, Chrome, VS Code, Focus, Deepcus, ChatGPT, Gemini or Grok are tools, not the topic: never "
     "start the line with a tool's name. If the windows show only app names and no titles, describe the "
     "activity plainly, e.g. 'Coding in the terminal, AI research'.\n"
     "No filler like 'worked on' or 'various', no minutes. Never invent names that are not in the windows.\n"

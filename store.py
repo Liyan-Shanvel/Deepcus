@@ -1349,7 +1349,7 @@ class Store:
         elif raw[:8] == bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]):
             ext = ".png"
         else:
-            raise ValueError("that is not a picture Deepcus can use")
+            raise ValueError("that is not a picture Focus can use")
         name = secrets.token_hex(12) + ext
         with open(os.path.join(self._vision_dir(), name), "wb") as f:
             f.write(raw)

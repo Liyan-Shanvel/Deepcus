@@ -3,7 +3,8 @@
 ; The app was called FocusOS before 1.1.1. AppId and the data folder keep the old name on purpose,
 ; so an old install upgrades in place (same folder, same data) instead of becoming a second app.
 
-#define AppName "Deepcus"
+; the visible name is Focus since 1.10.0; the exe, setup file and install folder keep "Deepcus" so updates keep working
+#define AppName "Focus"
 #ifndef AppVersion
   #define AppVersion "0.0.0"   ; build.ps1 passes /DAppVersion from version.py
 #endif
@@ -15,7 +16,7 @@ AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Liyan Shanvel
 AppPublisherURL=https://github.com/Liyan-Shanvel/Nook
-DefaultDirName={localappdata}\Programs\{#AppName}
+DefaultDirName={localappdata}\Programs\Deepcus
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -35,8 +36,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
-Name: "desktopicon"; Description: "Put Deepcus on the desktop"; Flags: unchecked
-Name: "autostart"; Description: "Start Deepcus when Windows starts"
+Name: "desktopicon"; Description: "Put Focus on the desktop"; Flags: unchecked
+Name: "autostart"; Description: "Start Focus when Windows starts"
 
 [InstallDelete]
 ; leftovers from when the app was called FocusOS
@@ -54,7 +55,7 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\Deepcus.exe"; Tasks: desktopi
 Name: "{userstartup}\{#AppName}"; Filename: "{app}\Deepcus.exe"; Parameters: "--hidden"; Tasks: autostart
 
 [Run]
-Filename: "{app}\Deepcus.exe"; Description: "Open Deepcus now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Deepcus.exe"; Description: "Open Focus now"; Flags: nowait postinstall skipifsilent
 ; a self-update runs silent with /RELAUNCH: open the app again when done
 Filename: "{app}\Deepcus.exe"; Flags: nowait; Check: Relaunch
 
@@ -63,6 +64,10 @@ Filename: "{app}\Deepcus.exe"; Flags: nowait; Check: Relaunch
 Type: files; Name: "{app}\Nook.exe"
 Type: files; Name: "{userprograms}\Nook.lnk"
 Type: files; Name: "{userdesktop}\Nook.lnk"
+; and Deepcus before 1.10.0: its shortcuts are called Focus now
+Type: files; Name: "{userprograms}\Deepcus.lnk"
+Type: files; Name: "{userdesktop}\Deepcus.lnk"
+Type: files; Name: "{userstartup}\Deepcus.lnk"
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/im Deepcus.exe /f"; Flags: runhidden; RunOnceId: "StopDeepcus"

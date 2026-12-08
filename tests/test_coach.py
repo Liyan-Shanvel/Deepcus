@@ -181,3 +181,23 @@ def test_plan_works_without_the_ai(s):
 def test_plan_with_nothing_open_says_so(s):
     with pytest.raises(ValueError):
         coach.plan_tomorrow(s, lambda a, b: {})
+
+
+def test_ai_brief_counts_today_in_code(s):
+    """The AI pop-up's opening card: numbers from the store, no model needed."""
+    from app import Api
+    api = Api(s, None)
+    a = s.add_task("Write the deck")
+    s.add_task("Call the bank")
+    s.update_task(a["id"], {"done": True})
+    ts = work(s, T0 - 3 * 3600, 40)
+    work(s, ts, 12, app="YouTube", cat="distracted")
+    b = api.ai_brief()
+    assert b["today"] == DAY and b["done"] == 1 and b["total"] == 2
+    assert b["next"] == "Call the bank"
+    assert b["leak"]["what"] == "YouTube" and b["leak"]["mins"] >= 10
+    assert b["review"] is None and b["can_write"] is True       # 52 min tracked, no review yet
+    s.set_review(DAY, {"good": "g", "leak": "l", "change": "c", "at": T0})
+    b = api.ai_brief()
+    assert b["review"]["when"] == "Today" and b["can_write"] is False
+    assert "carry" not in api.today_data()

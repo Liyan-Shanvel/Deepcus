@@ -1,6 +1,13 @@
 # Changelog
 
-All notable changes to Deepcus (called Nook before 1.3.0). Newest first.
+All notable changes to the app (Focus since 1.10.0, Deepcus before, Nook before 1.3.0). Newest first.
+
+## 1.10.0
+- The app is now called **Focus**, with a new logo. The "deepcus." word at the top is gone.
+- Chat is now a small pop-up: click the logo in the bottom-right corner (or Ctrl J). It opens on today: the day's review once it is written, otherwise focus so far, tasks, the biggest leak and what's next. Ask anything below it.
+- No more "From yesterday" pile on Today. Unfinished tasks stay on their own day.
+- Today is calmer: the help line and the review are gone from the list.
+- Calendar: Today, back, next and the date now sit right above the calendar.
 
 ## 1.9.0 (2026-12-08)
 
