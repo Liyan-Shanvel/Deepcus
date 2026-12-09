@@ -101,49 +101,21 @@ function md(src) {
 const AIX = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>';
 function aiMount() {                             // the corner button lives outside #main, so page redraws never touch it
   const box = $('#ai');
-  const eye = ([x, y]) => `<g class="aieye"><circle cx="${x}" cy="${y}" r="44" fill="#fff"/><circle class="aipup" cx="${x}" cy="${y}" r="16" fill="#1d1d1d"/></g>`;
-  box.innerHTML = `<button id="aibtn" data-act="aitoggle" title="Ask (Ctrl J)"><img src="logo-body.png" alt="" width="44" height="44">
-    <svg viewBox="0 0 512 512" width="44" height="44" aria-hidden="true">${EYES.map(eye).join('')}</svg></button>`;
-  eyesLive();
+  box.innerHTML = `<button id="aibtn" data-act="aitoggle" title="Ask (Ctrl J)"></button>`;
+  creatureLive();
 }
 
-/* ---------- the logo is alive: eyes follow the mouse, blink, and look around while a reply is written ---------- */
-const EYES = [[150.5, 306.5], [256.5, 282.5]];  // same centres as build/make_icon.py (512 px logo)
-const REST = [24, -17];                          // where the pupils sit in the logo: up and to the right
-function eyesLive() {
-  const btn = $('#aibtn'), eyes = [...btn.querySelectorAll('.aieye')], pups = [...btn.querySelectorAll('.aipup')];
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { pups.forEach((p, i) => { p.setAttribute('cx', EYES[i][0] + REST[0]); p.setAttribute('cy', EYES[i][1] + REST[1]); }); return; }
-  let mouse = null, moved = 0, look = REST.slice(), lid = 1, blinkAt = performance.now() + 2500, blinkT = -1, twice = false;
-  addEventListener('mousemove', e => { mouse = [e.clientX, e.clientY]; moved = performance.now(); }, { passive: true });
-  document.addEventListener('mouseleave', () => { mouse = null; });
-  const frame = now => {
-    requestAnimationFrame(frame);
-    if (document.hidden) return;
-    // where to look: circling while a reply is written, the mouse while it moves, else back to the logo's own glance
-    let want = REST;
-    if (S.chatJob) { const a = now / 420; want = [Math.cos(a) * 26, Math.sin(a) * 26]; }
-    else if (mouse && now - moved < 4000) {
-      const r = btn.getBoundingClientRect(), k = r.width / 512;
-      const cx = r.left + (EYES[0][0] + EYES[1][0]) / 2 * k, cy = r.top + (EYES[0][1] + EYES[1][1]) / 2 * k;
-      const dx = mouse[0] - cx, dy = mouse[1] - cy, d = Math.hypot(dx, dy) || 1;
-      const reach = Math.min(1, d / 60) * 28;     // near the button the pupils centre, farther out they hit the rim
-      want = [dx / d * reach, dy / d * reach];
-    }
-    look = [look[0] + (want[0] - look[0]) * .18, look[1] + (want[1] - look[1]) * .18];
-    // blink every 2.5 to 6 s (sometimes twice); 160 ms, shut at the middle
-    if (blinkT < 0 && now > blinkAt) { blinkT = now; }
-    if (blinkT >= 0) {
-      const t = (now - blinkT) / 160;
-      lid = t >= 1 ? 1 : Math.max(.08, Math.abs(1 - 2 * t));
-      if (t >= 1) { blinkT = -1; twice = !twice && Math.random() < .2; blinkAt = now + (twice ? 120 : 2500 + Math.random() * 3500); }
-    }
-    eyes.forEach((g, i) => {
-      const [x, y] = EYES[i];
-      g.setAttribute('transform', lid < 1 ? `translate(${x} ${y}) scale(1 ${lid.toFixed(3)}) translate(${-x} ${-y})` : '');
-      pups[i].setAttribute('cx', (x + look[0]).toFixed(1)); pups[i].setAttribute('cy', (y + look[1]).toFixed(1));
-    });
-  };
-  requestAnimationFrame(frame);
+/* ---------- the logo is alive (creature.js): thinks while a reply is written, happy when it lands, startled when clicked ---------- */
+function creatureLive() {
+  const btn = $('#aibtn'), c = Creature.mount(btn);
+  let busy = false, happyUntil = 0;
+  btn.addEventListener('pointerdown', () => c.poke());
+  setInterval(() => {
+    const now = Date.now();
+    if (S.chatJob) busy = true;
+    else if (busy) { busy = false; happyUntil = now + 2500; }
+    c.setMood(S.chatJob ? 'thinking' : now < happyUntil ? 'happy' : null);
+  }, 150);
 }
 async function aiOpen() {
   if (AI.open) return;

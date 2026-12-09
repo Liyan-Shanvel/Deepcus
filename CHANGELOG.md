@@ -2,6 +2,9 @@
 
 All notable changes to the app (Focus since 1.10.0, Deepcus before, Nook before 1.3.0). Newest first.
 
+## 1.13.0
+- **The Ask button is now the full living creature.** The whole spiky body moves: it breathes, its spikes sway, and its eyes look around and blink. It thinks while the AI writes, is happy when the answer lands, and jumps when you click it. It's drawn live as code, so it stays sharp at any size.
+
 ## 1.12.0
 - **Today is now Focus**, and it shows any day, not just today. A week strip sits above your list: each day with a small bar for how much you focused. Click a day, use the arrows for other weeks, or press ← and → to step a day.
 - **Past days read back:** what you got done, how long you focused, and what you worked on. A task you didn't finish has its own "Move to today" button, one at a time, so no pile builds up.
