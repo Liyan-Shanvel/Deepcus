@@ -64,7 +64,14 @@ const S = { tab: 'today', view: 'day', date: null, today: null, d: null, timer: 
 
 /* ---------- load + render ---------- */
 async function load() {
-  if (S.tab === 'today') S.d = await call('today_data');
+  if (S.tab === 'today') {
+    S.d = await call('today_data');
+    // the Focus page also shows any other day: the week strip's focus, and that day's tasks + work log
+    const day = S.fday || S.d.today, a = monday(day);
+    const [w, dd] = await Promise.all([call('range_data', a, addDays(a, 6)),
+      day !== S.d.today ? call('day_data', day) : null]);
+    S.wk = { a, focus: w.focus }; S.fd = dd;
+  }
   else if (S.tab === 'calendar') {
     if (S.view === 'day') S.d = await call('day_data', S.date);
     else if (S.view === 'week') { const a = monday(S.date); S.d = await call('range_data', a, addDays(a, 6)); S.d.a = a; }
@@ -120,7 +127,7 @@ function render() {
 }
 
 function renderTop() {
-  const tabs = ['Today', 'Calendar', 'Habits', 'Goals', 'Vision', 'Progress'];
+  const tabs = [['today', 'Focus'], ['calendar', 'Calendar'], ['habits', 'Habits'], ['goals', 'Goals'], ['vision', 'Vision'], ['progress', 'Progress']];
   let date = shortDay(S.today), right = '';
   if (S.tab === 'calendar') {
     date = '';                                  // the date and its arrows sit on the calendar itself (calNav)
@@ -131,7 +138,7 @@ function renderTop() {
   } else if (MORE_TABS.includes(S.tab)) ({ date, right } = moreTop());
   right += `<button class="gear" data-act="settings" title="Settings">${ICON.gear}</button>`;
   $('#top').innerHTML = `<div><span class="date">${date}</span></div>
-    <div class="tabs">${tabs.map(t => `<button class="tab ${S.tab === t.toLowerCase() ? 'on' : ''}" data-act="tab" data-v="${t.toLowerCase()}">${t}</button>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</div>
     <div class="right">${right}</div>`;
 }
 
@@ -153,11 +160,11 @@ function calNav() {
 const running = id => S.timer && S.timer.running && S.timer.task_id === id;
 function findTask(id) {
   id = Number(id);
-  const pools = [S.d.tasks || [], S.d.current ? [S.d.current] : []];
+  const pools = [S.d.tasks || [], S.d.current ? [S.d.current] : [], (S.tab === 'today' && S.fd && S.fd.tasks) || []];
   for (const p of pools) { const t = p.find(x => x.id === id); if (t) return t; }
   return null;
 }
-function taskRow(x, { drag = false, rowAct = '', chip = false } = {}) {
+function taskRow(x, { drag = false, rowAct = '', chip = false, past = false, noPlay = false } = {}) {
   const now = running(x.id);
   const time = x.start_min != null ? `<span class="time">${hm(x.start_min)}</span>`
     : chip && !x.done ? '<span class="chip">No time</span>' : '<span class="time"></span>';
@@ -166,8 +173,9 @@ function taskRow(x, { drag = false, rowAct = '', chip = false } = {}) {
     <span class="t" data-edit="${x.id}">${esc(x.title)}</span>
     ${x.notes || S.note === x.id ? `<button class="nb ${S.note === x.id ? 'on' : ''}" data-act="note" data-id="${x.id}" title="Description">${ICON.note}</button>` : ''}
     ${x.goal_id && S.goalNames[x.goal_id] ? `<span class="gtag" title="Counts toward ${esc(S.goalNames[x.goal_id])}">${esc(S.goalNames[x.goal_id])}</span>` : ''}
-    ${now ? '' : !x.done ? `<button class="play" data-act="start" data-id="${x.id}" title="Start now">${ICON.play}</button>` : ''}
-    ${x.done ? '' : S.tlen === x.id
+    ${past ? (x.done ? '' : `<button class="mv" data-act="totoday" data-id="${x.id}">Move to today</button>`)
+      : now || noPlay ? '' : !x.done ? `<button class="play" data-act="start" data-id="${x.id}" title="Start now">${ICON.play}</button>` : ''}
+    ${x.done || past ? '' : S.tlen === x.id
       ? `<input class="lenin" id="tlenin" data-id="${x.id}" value="${x.focus_min || ''}" placeholder="${S.settings.focus}" inputmode="numeric" maxlength="3">`
       : `<button class="len ${x.focus_min ? 'set' : ''}" data-act="tlen" data-id="${x.id}" title="Focus length: scroll or click">${x.focus_min ? x.focus_min + 'm' : ICON.clock}</button>`}
     ${time}
@@ -231,21 +239,48 @@ function todayHTML() {
   const modes = t.just_done ? '' : `<div class="modes">${[['focus', 'Focus'], ['short', 'Short break'], ['long', 'Long break']].map(([v, l]) =>
     `<button class="${t.mode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
 
-  let list;
-  if (!tasks.length) {
-    list = `<div class="dayone"><h1>What's today about?</h1><div class="sub">Write 1 to 3 things you want done. Press Enter after each.</div>${addRow(S.today, 'The first thing...')}</div>`;
-    S.refocus = S.refocus || `#add-${S.today}`;
-  } else {
-    list = `<span class="cap">Today</span><div style="margin-top:6px">${tasks.map(x => taskRow(x, { rowAct: 'start' })).join('')}</div>
-      ${addRow(S.today)}
-      <button class="small planbtn" data-act="plantmr" title="Moves open tasks to tomorrow and times them: hardest work in your best hours, around meetings">Plan tomorrow</button>`;
-  }
+  const list = stripHTML() + dayListHTML();
   return `<div class="todaytab"><section class="focus">
       <div class="ring">${ringSVG()}<div class="center">${center}</div></div>
       <div class="on-what">${onWhat}<span class="sub">${done} of ${plural(tasks.length, 'task')} done</span></div>
       <div class="ctrls">${ctrls}</div>${modes}</section>
     <section class="list">${list}</section></div>`;
 }
+
+/* ---------- the Focus page's right side: a week strip, then any day's list ---------- */
+const WD = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+function dayName(day) {
+  const n = Math.round((parse(day) - parse(S.today)) / 864e5);
+  return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : shortDay(day);
+}
+function stripHTML() {
+  const day = S.fday || S.today, goal = (S.settings && S.settings.goal_min) || 1;
+  const cells = [...Array(7)].map((_, i) => {
+    const d = addDays(S.wk.a, i), f = S.wk.focus[d] || 0, later = d > S.today;
+    return `<button class="sday ${d === day ? 'on' : ''} ${d === S.today ? 'is-today' : ''}" data-act="fday" data-v="${d}"
+      title="${dayName(d)}${later ? '' : ' · ' + dur(f) + ' focused'}"><span class="wd">${WD[i]}</span><span class="dn">${parse(d).getDate()}</span>
+      <span class="fb ${later ? 'later' : ''}"><i style="width:${later ? 0 : Math.min(100, Math.round(f / goal * 100))}%"></i></span></button>`;
+  }).join('');
+  return `<div class="strip"><button class="arrow" data-act="fweek" data-v="-1" title="Week before">${ICON.left}</button>
+    <div class="sdays">${cells}</div><button class="arrow" data-act="fweek" data-v="1" title="Week after">${ICON.right}</button></div>`;
+}
+function dayListHTML() {
+  const day = S.fday || S.today, isToday = day === S.today, past = day < S.today;
+  const tasks = isToday ? S.d.tasks : (S.fd ? S.fd.tasks : []), done = tasks.filter(x => x.done).length;
+  const name = dayName(day);
+  if (!tasks.length && !past) {                 // an empty today or future day: just start typing
+    S.refocus = S.refocus || `#add-${day}`;
+    return `<div class="dayone"><h1>What's ${isToday ? 'today' : name === 'Tomorrow' ? 'tomorrow' : name} about?</h1>
+      <div class="sub">${isToday ? 'Write 1 to 3 things you want done.' : 'Plan it now: type what you will do.'} Press Enter after each.</div>${addRow(day, 'The first thing...')}</div>`;
+  }
+  const sub = past ? (tasks.length ? `${done} of ${plural(tasks.length, 'task')} done · ` : '') + `${dur(S.fd ? S.fd.focused : 0)} focused`
+    : !isToday ? `${plural(tasks.length, 'task')} planned` : '';
+  return `<div class="dhead"><h2>${name}</h2>${sub ? `<span class="sub">${sub}</span>` : ''}</div>
+    ${tasks.length ? `<div>${tasks.map(x => taskRow(x, { rowAct: isToday ? 'start' : '', past, noPlay: !isToday })).join('')}</div>` : '<div class="sub dnone">Nothing was planned.</div>'}
+    ${past ? '' : addRow(day, isToday ? undefined : `Add a task for ${name === 'Tomorrow' ? 'tomorrow' : name}, press Enter`)}
+    ${past && S.fd ? journalHTML(S.fd.journal) : ''}`;
+}
+function stepDay(n) { const d = addDays(S.fday || S.today, n); S.fday = d === S.today ? null : d; S.note = null; load(); }
 
 /* ---------- the coach: work log ---------- */
 function journalHTML(list) {
@@ -586,17 +621,9 @@ const ACT = {
   tlen: el => { S.tlen = Number(el.dataset.id); S.refocus = '#tlenin'; render(); },
   note: el => { const id = Number(el.dataset.id); S.note = S.note === id ? null : id; render(); },
   unlabel: async () => { await call('timer_unlabel'); S.refocus = '#focusname'; load(); },
-  plantmr: async el => {
-    el.disabled = true; el.textContent = 'Planning…';
-    try {
-      const r = await call('plan_tomorrow');
-      const timed = r.placed.filter(p => p.start_min != null);
-      const first = timed[0];
-      toast(`Planned ${plural(r.placed.length, 'task')} for tomorrow${first ? `, starting ${hm(first.start_min)} ${half(first.start_min)}` : ''}`,
-        async () => { await call('undo_plan'); load(); });
-    } catch (e) { /* call() already said why */ }
-    load();
-  },
+  fday: el => { S.fday = el.dataset.v === S.today ? null : el.dataset.v; S.note = null; load(); },
+  fweek: el => stepDay(7 * Number(el.dataset.v)),
+  totoday: async el => { await call('update_task', Number(el.dataset.id), { day: S.today }); toast('Moved to today'); load(); },
   openday: el => { S.tab = 'calendar'; S.view = 'day'; S.date = el.dataset.day; S.sel = null; load(); },
   msel: el => { S.msel = el.dataset.day; render(); },
   adding: el => { S.adding = el.dataset.day; render(); },
@@ -741,6 +768,9 @@ document.addEventListener('keydown', async e => {
   }
   if (inp && e.key === 'Escape') { inp.value = ''; inp.blur(); if (S.adding) { S.adding = null; render(); } return; }
   if (e.target.matches && e.target.matches('input, [contenteditable=true]')) return;
+  if (S.tab === 'today' && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    stepDay(e.key === 'ArrowLeft' ? -1 : 1); return;
+  }
   if (e.key === 'Escape') { if (S.armed) S.armed(); else if (S.pop) closePop(); else if (S.sel) { S.sel = null; render(); } }
   if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && S.tab === 'calendar') {
     const id = S.sel; S.sel = null;

@@ -2,6 +2,11 @@
 
 All notable changes to the app (Focus since 1.10.0, Deepcus before, Nook before 1.3.0). Newest first.
 
+## 1.12.0
+- **Today is now Focus**, and it shows any day, not just today. A week strip sits above your list: each day with a small bar for how much you focused. Click a day, use the arrows for other weeks, or press ← and → to step a day.
+- **Past days read back:** what you got done, how long you focused, and what you worked on. A task you didn't finish has its own "Move to today" button, one at a time, so no pile builds up.
+- **Plan tomorrow by typing.** Pick tomorrow (or any day ahead) and type the tasks. The "Plan tomorrow" button is gone.
+
 ## 1.11.0
 - **Habits on the taskbar.** A ring split into one part per habit due today; each part fills as you tick it. Click it to see today's habits and tick them right there.
 - The logo in the bottom-right is alive: its eyes follow your mouse, it blinks, and it looks around while the AI writes a reply.
