@@ -2,6 +2,13 @@
 
 All notable changes to the app (Focus since 1.10.0, Deepcus before, Nook before 1.3.0). Newest first.
 
+## 1.14.0
+- **The AI now tells work from distraction page by page.** It reads the title of what you have open, not just the app name. A video that teaches you something for your work counts as focus; a movie recap counts as distracted. It runs on your PC and nothing leaves it. It knows your work from your goals, your tasks, and one line you can write in Settings.
+- **See what is inside Focus, Distracted and Other.** Click one in the tracked panel to open the list. Something wrong? Hover it and pick the right one. It's remembered, the last week is put right, and the AI learns from it.
+- Folders, screenshots and new tabs opened in the middle of something count as part of it, so "Other" is small.
+- **Habits are easy to change.** The dots on a habit (or a right-click) give you Edit, Pause, history and Delete. Drag a habit to move it up or down.
+- **Past chats.** The clock button (or Ctrl H) in the chat lists your old chats, to open or delete. Your own messages have Copy too.
+
 ## 1.13.0
 - **The Ask button is now the full living creature.** The whole spiky body moves: it breathes, its spikes sway, and its eyes look around and blink. It thinks while the AI writes, is happy when the answer lands, and jumps when you click it. It's drawn live as code, so it stays sharp at any size.
 

@@ -192,7 +192,21 @@ class Api:
         return self._s.timer_dismiss()
 
     def set_setting(self, k, v):
-        return self._s.set_setting(k, v)
+        out = self._s.set_setting(k, v)
+        if k == "rules":
+            self._s.refile(out["rules"])
+        return out
+
+    # what is inside Focus / Distracted / Other, and putting it right
+    def tracked_items(self, day, cat):
+        return self._s.tracked_items(day, cat)
+
+    def fix_item(self, app, title, cat, whole=False):
+        return self._s.fix_item(app, title, cat, bool(whole))
+
+    def order_habits(self, ids):
+        self._s.order_habits(ids)
+        return True
 
     # the coach (local AI)
     def plan_tomorrow(self):
@@ -537,7 +551,7 @@ def migrate_old_data():
 def track_loop(store, every=5, idle_after=120):
     """Every 5 s: settle the timer, note what is in front (unless away or tracking is off), and let the
     coach decide whether the taskbar bar should nudge you (back to work, or take a break)."""
-    nudger, shown = coach.Nudger(), None
+    nudger, shown, before = coach.Nudger(), None, (0, None)
     while True:
         try:
             t = store.timer_state()
@@ -547,7 +561,13 @@ def track_loop(store, every=5, idle_after=120):
                 fg = tracker.foreground()
                 if fg and fg[0] and fg[0].lower() not in tracker.SKIP:
                     hwnd = tracker.front_hwnd()
-                    app, cat = tracker.classify(fg[0], fg[1], st["rules"], store.ai_cats())
+                    app = tracker.app_name(*fg)
+                    known = store.verdict(app, tracker.clean_title(app, fg[1]))
+                    app, cat = tracker.classify(fg[0], fg[1], st["rules"], store.ai_cats(), known)
+                    if cat != "other":
+                        before = (time.time(), cat)
+                    elif app.lower() in tracker.HELPERS and time.time() - before[0] < 300:
+                        cat = before[1]             # a folder or a screenshot in the middle of something is part of it
                     label = app
                     if t["running"] and t["mode"] == "focus" and t["task_id"] and cat != "distracted":
                         try:
@@ -574,9 +594,24 @@ def track_loop(store, every=5, idle_after=120):
         time.sleep(every)
 
 
+def sort_pages(store, rules, ask=sorter.ask):
+    """One batch of pages to the local AI. True if there may be more waiting."""
+    items = store.unjudged(rules)
+    if not items:
+        return False
+    found = ask(items, store.about_work(), store.examples())
+    if not found:
+        return False                                # a bad reply: try again at the next look
+    found = {**{i: "other" for i in items}, **found}
+    # a "neutral" page on a site made to pull you in (playlists, a channel) is still a distraction
+    store.add_verdicts({k: "distracted" if c == "other" and k[0].lower() in tracker.PULL else c for k, c in found.items()})
+    store.refile(rules)
+    return len(items) >= 20
+
+
 def ai_loop(store, every=120, wait_down=600):
-    """Every 2 min, with the local AI (Qwen through Ollama): sort names the rules don't know, write the
-    work log, and write the evening review after 9 PM. Ollama off = try again in 10 min; nothing breaks."""
+    """Every 2 min, with the local AI (Qwen through Ollama): decide if what was open is work or a distraction,
+    write the work log, and write the evening review after 9 PM. Ollama off = try again in 10 min; nothing breaks."""
     time.sleep(30)
     while True:
         pause = every
@@ -585,12 +620,9 @@ def ai_loop(store, every=120, wait_down=600):
             if assistant.recently_active():          # you're chatting: the model is yours, the log can wait
                 pause = 60
             elif st["tracking"]:
-                store.refile_by_rules(st["rules"], tracker.rule_cat)
-                names = store.unsorted_apps(st["rules"], tracker.rule_cat)
-                if names:
-                    found = sorter.ask(names)
-                    found.update({n: "other" for n in names if n not in found} if found else {})
-                    store.set_ai_cats(found)
+                store.refile(st["rules"])           # new rules count for the last week too
+                if sort_pages(store, st["rules"]):
+                    pause = 15                      # more to look at
                 now = time.time()
                 today = store.today()
                 yday = (dt.date.fromisoformat(today) - dt.timedelta(days=1)).isoformat()

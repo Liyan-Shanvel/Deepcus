@@ -87,6 +87,36 @@ function dotHTML(h, c, i) {
   return can ? `<button class="${cls}" title="${tip}" data-act="htick" data-id="${h.id}" data-day="${c.day}" data-on="${c.state === 'done' ? 0 : 1}">${c.state === 'done' && today ? ICON.bigcheck : ''}</button>`
     : `<span class="${cls}"></span>`;
 }
+const ICON_DOTS = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
+const habitOf = el => (S.d.habits || []).find(h => h.id === Number(el.dataset.id)) || S.d.habit;   // from the list, its menu, or the habit's own page
+function habitMenu(id, x, y) {
+  const h = S.d.habits.find(v => v.id === id); if (!h) return;
+  const b = (act, label, cls = '') => `<button class="${cls}" data-act="${act}" data-id="${id}"><i></i>${label}</button>`;
+  showMenu(`${b('hedit', 'Edit')}${b('hpause', h.paused ? 'Resume' : 'Pause')}${b('hopen', 'See history')}<hr>${b('hdel', 'Delete', 'mdel')}`, x, y);
+}
+function showMenu(html, x, y) {
+  const m = $('#menu'); m.innerHTML = html; m.classList.add('show');
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+  S.menu = 1;
+}
+/* drag a habit up or down */
+let hDrag = null;
+document.addEventListener('dragstart', e => {
+  const r = e.target.closest && e.target.closest('.hrow[data-hid]'); if (!r) return;
+  hDrag = r; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); setTimeout(() => r.classList.add('drag'), 0);
+});
+document.addEventListener('dragover', e => {
+  if (!hDrag) return;
+  const r = e.target.closest && e.target.closest('.hrow[data-hid]'); if (!r) return;
+  e.preventDefault(); if (r === hDrag) return;
+  const b = r.getBoundingClientRect(); e.clientY < b.top + b.height / 2 ? r.before(hDrag) : r.after(hDrag);
+});
+document.addEventListener('drop', e => { if (hDrag) e.preventDefault(); });
+document.addEventListener('dragend', async () => {
+  if (!hDrag) return; hDrag.classList.remove('drag'); hDrag = null;
+  await call('order_habits', [...document.querySelectorAll('.hrow[data-hid]')].map(r => Number(r.dataset.hid))); load();
+});
 function habitsHTML() {
   const hs = S.d.habits, active = hs.filter(h => !h.paused);
   const due = active.filter(h => h.due_today || h.today_done), done = due.filter(h => h.today_done).length;
@@ -95,9 +125,10 @@ function habitsHTML() {
     : due.length ? `<div><div class="bigt">${done} of ${due.length}</div><div class="sub">habits done today</div></div>`
       : `<div><div class="bigt">Rest day</div><div class="sub">No habits planned today</div></div>`;
   const labels = hs.length ? `<div class="dlabels">${days.map((d, i) => `<span class="${i === 6 ? 'on' : ''}">${LETTER[wd(d)]}</span>`).join('')}</div>` : '';
-  const rows = hs.map(h => `<div class="hrow ${h.paused ? 'paused' : ''}">
+  const rows = hs.map(h => `<div class="hrow ${h.paused ? 'paused' : ''}" data-hid="${h.id}" draggable="true">
       <div class="info" data-act="hopen" data-id="${h.id}"><b>${esc(h.title)}</b><small>${habitSub(h)}</small></div>
-      <div class="cells">${h.week.map((c, i) => dotHTML(h, c, i)).join('')}</div></div>`).join('');
+      <div class="cells">${h.week.map((c, i) => dotHTML(h, c, i)).join('')}</div>
+      <button class="hmore" data-act="hmenu" data-id="${h.id}" aria-label="Habit options" title="Edit, pause, delete">${ICON_DOTS}</button></div>`).join('');
   const empty = hs.length ? '' : `<div class="empty2">Add your first one, like "English, 45 min" or "Workout".<br>Tick it each day you do it. Days you skip on purpose never break the streak.</div>`;
   return `<div class="page"><div class="col720"><div class="head2">${head}${labels}</div>
     ${empty}<div class="hlist">${rows}</div>
@@ -227,6 +258,8 @@ function renderModal() {
       <div class="set"><span>Sounds</span><div style="display:flex;align-items:center;gap:12px">
         ${st.sounds ? '<button class="more" data-act="msounds">Choose ›</button>' : ''}
         <button class="sw ${st.sounds ? 'on' : ''}" data-act="sswitch" data-k="sounds" title="${st.sounds ? 'On' : 'Off'}"></button></div></div>
+      ${st.tracking ? `<div class="f about"><label>What is your work?</label><textarea data-k="about" rows="2" maxlength="600" placeholder="I sell design services, I'm learning SQL, I look for a job">${esc(m.about === undefined ? st.work_about || '' : m.about)}</textarea>
+        <span class="help">The AI on this PC reads this, your goals and your tasks to tell work from distraction.</span></div>` : ''}
       <div class="set"><span>App categories</span><button class="more" data-act="mrules">Edit ›</button></div>
       ${sw('autostart', 'Start with Windows', m.autostart)}
       ${m.hidden ? `<div class="set"><span>Hidden calendar events</span><button class="more" data-act="showall">${m.hidden} · Show all</button></div>` : ''}
@@ -242,9 +275,9 @@ function renderModal() {
           <span>${esc(l)}</span>${pick[k] === v ? ICON_TICK : ''}</button>`).join('')}</div>` : ''}</div>`).join('')}
       <div class="btns"><button class="btn main" data-act="msettings">Done</button></div>`;
   } else if (m.kind === 'rules') {
-    h = `<h2>App categories</h2><div class="help" style="margin:-10px 0 14px">An app or site name. Anything not listed counts as other.</div>
+    h = `<h2>App categories</h2><div class="help" style="margin:-10px 0 14px">An app or site name. AI reads the title of each page. Anything not listed is also left to the AI.</div>
       <div class="rules">${m.rules.map(([name, cat], i) => `<div class="rule"><span>${esc(name)}</span>
-        <div class="seg3">${[['focus', 'Focus'], ['distracted', 'Distracted'], ['other', 'Other']].map(([v, l]) =>
+        <div class="seg3">${[['focus', 'Focus'], ['distracted', 'Distracted'], ['other', 'Other'], ['ai', 'AI']].map(([v, l]) =>
           `<button class="${cat === v ? 'on' : ''} ${v === 'distracted' ? 'bad' : ''}" data-act="rcat" data-i="${i}" data-v="${v}">${l}</button>`).join('')}</div>
         <button class="x" data-act="rdel" data-i="${i}" title="Remove">${ICON.x}</button></div>`).join('')}</div>
       <div class="radd"><input id="radd" placeholder="Add an app or site, press Enter"></div>
@@ -257,6 +290,9 @@ function renderModal() {
   if (f) { f.focus(); if (f.setSelectionRange && f.type === 'text') f.setSelectionRange(f.value.length, f.value.length); }
   m.fresh = false;
 }
+document.getElementById('modal').addEventListener('change', async e => {
+  if (e.target.dataset.k === 'about') S.settings = await call('set_setting', 'work_about', e.target.value);
+});
 document.getElementById('modal').addEventListener('input', e => {
   const k = e.target.dataset.k; if (k && S.modal) S.modal[k] = e.target.value;
 });
@@ -289,13 +325,14 @@ const SOUND_MOMENTS = [['focus_done', 'Focus done', 'when a focus timer ends'],
   ['nudge', 'Nudge', 'when the bar asks you back to work or to rest']];
 const STEP = { goal_min: [30, 30, 600], focus: [5, 5, 120], short: [1, 1, 30], long: [5, 5, 60] };
 const MORE_ACT = {
-  hopen: el => { S.habit = Number(el.dataset.id); load(); },
+  hmenu: el => { const r = el.getBoundingClientRect(); habitMenu(Number(el.dataset.id), r.right - 220, r.bottom + 4); },
+  hopen: el => { closeMenu(); S.habit = Number(el.dataset.id); load(); },
   hback: () => { S.habit = null; load(); },
   htick: async el => { await call('tick_habit', Number(el.dataset.id), el.dataset.day, el.dataset.on === '1'); load(); },
   newhabit: () => openModal({ kind: 'habit', title: '', days: [0, 1, 2, 3, 4, 5, 6], goal_id: '', fresh: true }),
-  hedit: () => { const h = S.d.habit; openModal({ kind: 'habit', id: h.id, title: h.title, days: [...h.days], goal_id: h.goal_id || '', fresh: true }); },
-  hpause: async () => { const h = S.d.habit; await call('update_habit', h.id, { paused: !h.paused }); load(); },
-  hdel: el => twice(el, async () => { await call('delete_habit', S.d.habit.id); S.habit = null; load(); }, 'Click again to delete'),
+  hedit: el => { const h = habitOf(el); closeMenu(); openModal({ kind: 'habit', id: h.id, title: h.title, days: [...h.days], goal_id: h.goal_id || '', fresh: true }); },
+  hpause: async el => { const h = habitOf(el); closeMenu(); await call('update_habit', h.id, { paused: !h.paused }); load(); },
+  hdel: el => twice(el, async () => { const h = habitOf(el); closeMenu(); await call('delete_habit', h.id); S.habit = null; load(); }, 'Click again to delete'),
   mday: el => {
     const i = Number(el.dataset.v), d = S.modal.days;
     S.modal.days = d.includes(i) ? d.filter(x => x !== i) : [...d, i].sort();
@@ -344,7 +381,19 @@ const MORE_ACT = {
   mrules: () => openModal({ kind: 'rules', rules: S.settings.rules.map(r => [...r]) }),
   rcat: el => { S.modal.rules[Number(el.dataset.i)][1] = el.dataset.v; renderModal(); },
   rdel: el => { S.modal.rules.splice(Number(el.dataset.i), 1); renderModal(); },
-  rsave: async () => { S.settings = await call('set_setting', 'rules', S.modal.rules); MORE_ACT.msettings(); },
+  rsave: async () => { S.settings = await call('set_setting', 'rules', S.modal.rules); MORE_ACT.msettings(); load(); },
+  trk: async el => {
+    const k = el.dataset.k;
+    if (S.trk && S.trk.cat === k && S.trk.day === S.date) { S.trk = null; return render(); }
+    const day = S.date, items = await call('tracked_items', day, k);
+    S.trk = { cat: k, day, items }; render();
+  },
+  trkfix: async el => {
+    const x = S.trk.items[Number(el.dataset.i)], v = el.dataset.v;
+    await call('fix_item', x.app, x.title, v, x.whole);
+    S.trk.items = await call('tracked_items', S.trk.day, S.trk.cat); await load();
+    toast(`${x.title.slice(0, 40)} now counts as ${v}`);
+  },
   prog: el => { const v = el.dataset.v; if (S.prog === v) S.pdate = S.today; S.prog = v; load(); },
   pstep: el => {
     const n = Number(el.dataset.v), d = parse(S.pdate || S.today);
@@ -374,6 +423,8 @@ Object.assign(ACT, MORE_ACT);
 /* ---------- right-click: everything you can do with a task, in one small menu ---------- */
 function closeMenu() { S.menu = null; const m = $('#menu'); m.classList.remove('show'); m.innerHTML = ''; }
 document.addEventListener('contextmenu', e => {
+  const hab = e.target.closest('.hrow[data-hid]');
+  if (hab) { e.preventDefault(); return habitMenu(Number(hab.dataset.hid), e.clientX, e.clientY); }
   const meet = e.target.closest('[data-meet]');
   const el = meet ? null : e.target.closest('.row[data-id], .blk.task[data-id], .it[data-id]');
   if (!meet && !el) return;

@@ -110,7 +110,7 @@ function twice(el, fn, word = 'Delete') {
 function render() {
   renderTop(); renderUpd();
   const m = $('#main');
-  const keep = $('.tlwrap') ? $('.tlwrap').scrollTop : null;
+  const keep = $('.tlwrap') ? $('.tlwrap').scrollTop : null, tkY = $('.tklist') ? $('.tklist').scrollTop : 0;
   if (S.tab === 'today') m.innerHTML = todayHTML();
   else if (S.tab === 'calendar') m.innerHTML = S.view === 'day' ? calDayHTML() : S.view === 'week' ? weekHTML() : monthHTML();
   else {
@@ -119,6 +119,7 @@ function render() {
     if ($('.page')) $('.page').scrollTop = keepY;
   }
   S.lastTab = S.tab + S.habit + S.goal;
+  if (tkY && $('.tklist')) $('.tklist').scrollTop = tkY;
   if (S.tab === 'calendar' && S.view === 'day') wireDay(keep);
   if (S.tab === 'calendar' && S.view === 'week') wireWeek();
   if (S.refocus) { const el = $(S.refocus); if (el) el.focus(); S.refocus = null; }
@@ -303,6 +304,8 @@ function blockHTML(x) {
     ${acts}<i class="grip"></i></div>`;
 }
 
+const TK_CATS = [['focus', 'Focus'], ['distracted', 'Distracted'], ['other', 'Other']];
+const TK_CHEV = '<svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 4l2.5 2.5L7.5 4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function sideHTML(isToday) {
   const d = S.d, st = S.settings;
   const next = isToday ? d.meetings.find(m => m.start_min > nowMin()) : null;
@@ -314,10 +317,15 @@ function sideHTML(isToday) {
   if (S.date > d.today) return `<div class="side">${cap}<div class="quiet">Nothing yet. This day hasn't happened.</div>${meet}</div>`;
   const sm = d.summary;
   if (sm.total < 1) return `<div class="side">${cap}<div class="quiet">Nothing tracked yet. Focus notes which app is in front while you work. It stays on this PC.</div>${meet}</div>`;
-  const row = (c, l, v) => `<div class="kv"><i class="dot" style="background:${c}"></i><span>${l}</span><b>${dur(v)}</b></div>`;
+  const row = (c, k, l, v) => {
+    const open = S.trk && S.trk.cat === k && S.trk.day === S.date, its = open ? S.trk.items : [];
+    return `<button class="kv tk ${open ? 'open' : ''}" data-act="trk" data-k="${k}" ${v < 0.5 ? 'disabled' : ''}><i class="dot" style="background:${c}"></i><span>${l}</span><b>${dur(v)}</b>${TK_CHEV}</button>
+      ${open ? `<div class="tklist">${its.length ? its.map((x, i) => `<div class="tki" data-i="${i}"><span title="${esc(x.title)}">${esc(x.title)}</span><b>${dur(x.mins)}</b>
+        <span class="mv">${TK_CATS.filter(y => y[0] !== k).map(([v2, l2]) => `<button data-act="trkfix" data-i="${i}" data-v="${v2}" title="Count ${x.whole ? 'this app' : 'this page'} as ${l2.toLowerCase()}">${l2}</button>`).join('')}</span></div>`).join('') : '<div class="quiet">Only bits under a minute.</div>'}</div>` : ''}`;
+  };
   return `<div class="side">${cap}<div class="bignum">${dur(sm.total)}</div>
     <div class="bar">${sm.focus ? `<i style="flex:${sm.focus};background:#fff"></i>` : ''}${sm.distracted ? `<i style="flex:${sm.distracted};background:var(--red)"></i>` : ''}${sm.other ? `<i style="flex:${sm.other};background:rgba(255,255,255,.25)"></i>` : ''}</div>
-    ${row('#fff', 'Focus', sm.focus)}${row('var(--red)', 'Distracted', sm.distracted)}${row('rgba(255,255,255,.25)', 'Other', sm.other)}
+    ${row('#fff', 'focus', 'Focus', sm.focus)}${row('var(--red)', 'distracted', 'Distracted', sm.distracted)}${row('rgba(255,255,255,.25)', 'other', 'Other', sm.other)}
     <div class="sec"><span class="cap">Top apps</span>${sm.apps.map(a => `<div class="kv q"><span>${esc(a.app)}</span><b>${dur(a.mins)}</b></div>`).join('')}</div>
     ${journalHTML(d.journal)}
     ${meet}

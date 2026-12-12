@@ -131,3 +131,9 @@ def test_rules_setting_is_cleaned(s):
     assert out["rules"] == [["youtube", "distracted"]]
     with pytest.raises(ValueError):
         s.set_setting("rules", [["x", "bad"]])
+
+
+def test_habits_keep_your_order(s):
+    ids = [s.add_habit(t)["id"] for t in ("A", "B", "C")]
+    s.order_habits([ids[2], ids[0], ids[1]])
+    assert [h["title"] for h in s.habits()] == ["C", "A", "B"]

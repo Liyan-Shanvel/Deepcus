@@ -146,7 +146,8 @@ async function aiRefresh() {
 }
 function aiPanel() {
   return `<section id="aipanel">
-    <div class="aihead"><span class="aititle">${S.chatId ? 'Chat' : 'Today'}</span>
+    <div class="aihead"><span class="aititle">${aiTitle()}</span>
+      <button class="aiic" data-act="chist" title="Past chats (Ctrl H)">${CHAT_CLOCK}</button>
       <button class="aiic" data-act="cnew" title="New chat (Ctrl N)">${CHAT_PLUS}</button>
       <button class="aiic" data-act="aiclose" title="Close (Esc)">${AIX}</button></div>
     <div class="cscroll" id="cscroll"><div class="cthread" id="cthread"></div></div>
@@ -167,7 +168,8 @@ function aiPanel() {
     <div class="cdrop">Drop a picture</div>
   </section>`;
 }
-function setTitle() { const t = $('#aipanel .aititle'); if (t) t.textContent = S.chatId ? 'Chat' : 'Today'; }
+function aiTitle() { return AI.list ? 'Past chats' : S.chatId ? 'Chat' : 'Today'; }
+function setTitle() { const t = $('#aipanel .aititle'); if (t) t.textContent = aiTitle(); }
 
 /* today, in a few calm lines: the review once it is written, otherwise the day so far */
 function briefHTML() {
@@ -188,7 +190,7 @@ function briefHTML() {
 function userHTML(x, urls) {
   const pics = urls ? urls.map(u => `<img src="${u}" alt="">`).join('')
     : (x.images || []).map(id => `<img data-pic="${esc(id)}" ${chatPics.has(id) ? `src="${chatPics.get(id)}"` : ''} alt="">`).join('');
-  return `<div class="cm user">${pics ? `<div class="cpics">${pics}</div>` : ''}${x.content ? `<div class="cbub">${esc(x.content).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
+  return `<div class="cm user">${pics ? `<div class="cpics">${pics}</div>` : ''}${x.content ? `<div class="cbub">${esc(x.content).replace(/\n/g, '<br>')}</div>` : ''}${x.id ? `<div class="cacts"><button data-act="ccopy" data-mid="${x.id}">Copy</button></div>` : ''}</div>`;
 }
 function thinkHTML(text, secs, live) {
   if (!text) return '';
@@ -211,13 +213,33 @@ function emptyHTML() {
 }
 function drawThread() {
   const box = $('#cthread'); if (!box) return;
-  const msgs = AI.chat ? AI.chat.messages : [];
   setTitle();
+  if (AI.list) { box.innerHTML = listHTML(); return; }
+  const msgs = AI.chat ? AI.chat.messages : [];
   if (!msgs.length) { box.innerHTML = emptyHTML(); drawAIOff(); return; }
   const lastAi = msgs.map(x => x.role).lastIndexOf('assistant');
   box.innerHTML = msgs.map((x, i) => x.role === 'user' ? userHTML(x) : aiHTML(x, i === lastAi && i === msgs.length - 1)).join('');
   loadPics(box);
   scrollEnd(true);
+}
+/* past chats: newest first, click one to open it */
+function chatWhen(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function listHTML() {
+  const list = AI.chats || [];
+  if (!list.length) return '<div class="chempty">No chats yet</div>';
+  return `<div class="chlist">${list.map(c => `<div class="chrow${c.id === S.chatId ? ' on' : ''}" data-act="chopen" data-cid="${c.id}">
+    <span class="chtitle">${esc(c.title || 'Untitled chat')}</span><span class="chwhen">${chatWhen(c.updated)}</span>
+    <button class="chdel" data-act="chdel" data-cid="${c.id}" title="Delete">${AIX}</button></div>`).join('')}</div>`;
+}
+async function showList(on) {
+  AI.list = on;
+  if (on) { const d = await call('chat_data').catch(() => null); AI.chats = d ? d.chats : []; }
+  drawThread();
+  if (on) { const sc = $('#cscroll'); if (sc) sc.scrollTop = 0; }
 }
 function loadPics(root) {
   root.querySelectorAll('img[data-pic]:not([src])').forEach(async img => {
@@ -367,9 +389,23 @@ function viewPic(src) {
 Object.assign(ACT, {
   aitoggle: () => (AI.open ? aiClose() : aiOpen()),
   aiclose: () => aiClose(),
+  chist: () => showList(!AI.list),
+  chopen: async el => {
+    S.chatId = +el.dataset.cid; AI.list = false; AI.last = Date.now();
+    await aiRefresh();
+  },
+  chdel: (el, e) => {
+    if (e) e.stopPropagation();
+    twice(el, async () => {
+      const id = +el.dataset.cid;
+      await call('chat_delete', id);
+      if (S.chatId === id) { S.chatId = null; AI.chat = null; }
+      showList(true);
+    }, 'Delete');
+  },
   cnew: () => {
     if (!AI.open) return aiOpen();
-    S.chatId = null; AI.chat = null; S.chatImgs = []; drawImgs(); drawThread();
+    AI.list = false; S.chatId = null; AI.chat = null; S.chatImgs = []; drawImgs(); drawThread();
     call('ai_brief').then(b => { AI.brief = b; if (!AI.chat) drawThread(); }).catch(() => {});
     $('#cin') && $('#cin').focus();
   },
@@ -413,6 +449,7 @@ document.addEventListener('keydown', e => {
   if (!AI.open) return;
   const mine = inPanel(e);                       // keys typed in the pop-up never reach the page (Backspace, Delete)
   if (mine) e.stopPropagation();
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') { e.preventDefault(); e.stopPropagation(); ACT.chist(); return; }
   if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); e.stopPropagation(); ACT.cnew(); return; }
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (S.chatJob) call('chat_stop', S.chatJob); else aiClose(); return; }
   if (e.target.id === 'cin' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); }
@@ -451,4 +488,5 @@ async function copyText(text) {                     // moved here from notes.js 
   }
   toast('Copied');
 }
+const CHAT_CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
 const CHAT_PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';   // was NI.plus in notes.js

@@ -1,8 +1,8 @@
-"""Sort apps and sites the rules don't know, with a local AI model (Ollama, Qwen by default).
+"""Decide if what was open is work or a distraction, with a local AI model (Ollama, Qwen by default).
 
-Nothing leaves this PC: the request goes to localhost. Only the app or page name is sent, never times.
-Each name is asked once; the answer is saved and the last week's time for it is re-filed.
-If Ollama isn't running, nothing happens and it tries again later."""
+Nothing leaves this PC: the request goes to localhost. The model sees the app, the page or video title, and
+what your work is (your own line from Settings, your goals, your recent tasks). Each page is asked once; the
+answer is saved and the last week's time for it is re-filed. If Ollama isn't running, it tries again later."""
 import json
 import os
 import re
@@ -12,17 +12,22 @@ URL = os.environ.get("DEEPCUS_LLM_URL", "http://localhost:11434/v1/chat/completi
 MODEL = os.environ.get("DEEPCUS_LLM_MODEL", "qwen3.5:9b")
 
 SYSTEM = (
-    "You sort what a person had open on their computer, for a focus tracker. Each item is an app name, "
-    "a website name, or a browser tab title.\n"
-    "focus = work: coding, writing, docs, sheets, research, reading articles or docs for work, search, email, "
-    "sales and outreach tools, CRMs, job search and job posts, applications, interviews, courses, AI assistants, "
-    "planning, calendars, meetings, business tools.\n"
-    "distracted = entertainment: video and streaming sites, social feeds, memes, games, sports, shopping, "
-    "celebrity or general news browsing, adult.\n"
-    "other = neutral or can't tell: system screens, settings, file managers, chat apps, a new tab, the desktop.\n"
-    "When unsure, answer other.\n"
-    'Reply with JSON only: {"items":[{"name":"<exact name>","cat":"focus|distracted|other"}]}'
+    "You sort what one person had open on their computer, for a focus tracker. Each item has an app or website "
+    "and the title of the page, video, chat or file.\n"
+    "work = it helps their job, business, projects, job search, skills or planning: coding, AI tools and chats, docs, sheets, "
+    "research, companies and people they look up, email, sales tools, calendars, courses, language practice, "
+    "tutorials and talks about their field.\n"
+    "fun = entertainment or drifting: movies, recaps, series, clips, reactions, gaming, music, memes, sports, "
+    "celebrity or general news, social feeds, shopping for fun, adult.\n"
+    "neutral = only when it is truly neither: personal chat apps, banking and bills, health, "
+    "system windows, blank or login pages.\n"
+    "Judge by the title, not by the site: a YouTube video that teaches something for their work is work, "
+    "any other YouTube video is fun. A page that looks like a document, a dashboard, a project or a tool is work. "
+    "Decide; use neutral rarely.\n"
+    'Reply with JSON only, one entry per item: {"items":[{"i":1,"is":"work|fun|neutral"}]}'
 )
+CAT = {"work": "focus", "fun": "distracted", "neutral": "other"}
+WORD = {v: k for k, v in CAT.items()}
 
 
 def chat(system, user, timeout=120, temperature=0.0):
@@ -56,29 +61,36 @@ def up(timeout=2):
         return False
 
 
-def ask(names, timeout=120):
-    """{name: category} for the names the model answered. Raises OSError if the model can't be reached."""
-    if not names:
+def ask(items, about="", examples=(), timeout=180):
+    """items = [(app, title)]. Returns {(app, title): category} for what the model answered.
+    Raises OSError if it can't be reached."""
+    if not items:
         return {}
-    return parse(chat(SYSTEM, json.dumps({"items": names}, ensure_ascii=False), timeout), names)
+    user = ""
+    if about:
+        user += "About this person:\n" + about + "\n\n"
+    if examples:
+        user += "How they sorted things themselves (follow this):\n" + "\n".join(
+            f"- {a} | {t} = {WORD[c]}" for a, t, c in examples) + "\n\n"
+    user += "Items:\n" + "\n".join(f"{i}. {a} | {t}" for i, (a, t) in enumerate(items, 1))
+    return parse(chat(SYSTEM, user, timeout), items)
 
 
-def parse(text, names):
-    """Pull the answers out of the model's reply; ignore names we didn't ask about and unknown categories."""
+def parse(text, items):
+    """Pull the answers out of the model's reply; ignore numbers we didn't send and unknown words."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
         return {}
     try:
-        items = json.loads(m.group(0)).get("items", [])
+        got = json.loads(m.group(0)).get("items", [])
     except ValueError:
         return {}
-    asked = {n.lower(): n for n in names}
     out = {}
-    for it in items if isinstance(items, list) else []:
-        if not isinstance(it, dict):
+    for it in got if isinstance(got, list) else []:
+        if not isinstance(it, dict) or not str(it.get("i", "")).isdigit():
             continue
-        name, cat = asked.get(str(it.get("name", "")).strip().lower()), it.get("cat")
-        if name and cat in ("focus", "distracted", "other"):
-            out[name] = cat
+        i, cat = int(it["i"]), CAT.get(str(it.get("is", "")).lower())
+        if cat and 1 <= i <= len(items):
+            out[items[i - 1]] = cat
     return out

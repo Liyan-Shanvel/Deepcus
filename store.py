@@ -15,8 +15,11 @@ import threading
 import time
 
 import sounds
+import tracker
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS verdict(app TEXT NOT NULL, title TEXT NOT NULL, cat TEXT NOT NULL,
+    by TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY(app, title));
 CREATE TABLE IF NOT EXISTS task(
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL,
   done INTEGER NOT NULL DEFAULT 0, start_min INTEGER, end_min INTEGER,
@@ -86,8 +89,8 @@ NOTE_MAX = 2 * 1024 * 1024          # one note's page; a long note is ~50 KB, so
 # Rules match the APP name only (for a browser that is the site, e.g. "YouTube"), never the
 # window title: a code file called youtube_notes.md must not count as distracted.
 DEFAULT_RULES = [
-    ["youtube", "distracted"], ["instagram", "distracted"], ["netflix", "distracted"],
-    ["reddit", "distracted"], ["facebook", "distracted"], ["twitter", "distracted"],
+    ["youtube", "ai"], ["instagram", "distracted"], ["netflix", "distracted"],
+    ["reddit", "ai"], ["facebook", "distracted"], ["twitter", "ai"],
     ["hotstar", "distracted"], ["prime video", "distracted"],
     ["vs code", "focus"], ["terminal", "focus"], ["powershell", "focus"], ["claude", "focus"],
     ["notion", "focus"], ["obsidian", "focus"], ["gmail", "focus"], ["mail", "focus"],
@@ -95,11 +98,14 @@ DEFAULT_RULES = [
     ["paper", "focus"], ["plusvibe", "focus"],
     ["chatgpt", "focus"], ["gemini", "focus"], ["grok", "focus"], ["perplexity", "focus"],
     ["github", "focus"], ["linkedin", "focus"], ["deepcus", "focus"], ["cursor", "focus"], ["figma", "focus"],
+    ["notepad", "focus"],
 ]
+# "ai" = the local AI looks at each page or video title (tracker.py, sorter.py).
+CATS = ("focus", "distracted", "other")
 AUTO_BLOCK = 600   # this many seconds of work apps in one stretch count as focus, timer or not
 AUTO_GAP = 120     # breaks this short don't end a stretch
 DEFAULTS = {"focus": 25, "short": 5, "long": 15, "goal_min": 180,
-            "tracking": True, "sound": True, "sounds": True, "rules": DEFAULT_RULES, "nudges": True,
+            "tracking": True, "sound": True, "sounds": True, "rules": DEFAULT_RULES, "nudges": True, "work_about": "",
             "sound_pick": dict(sounds.DEFAULT),
             "note_page": {"font": "sans", "small": False, "wide": False}}
 # "sound" was the old rain switch (removed); "sounds" = the finish / tick sounds.
@@ -154,6 +160,23 @@ class Store:
                             "SELECT id, created, typed, '', ? FROM goal WHERE mode='typed' AND typed<>0",
                             (self.clock(),))
             self.db.commit()
+
+        self._new_rules()
+
+    def _new_rules(self):
+        """1.14, once: a saved rule list is a copy of the defaults from the day it was saved. Add the defaults
+        that came later, and let the AI judge YouTube, Reddit and Twitter page by page."""
+        if self._get("rules_v", 1) >= 2:
+            return
+        st = self._get("settings", {})
+        if "rules" in st:
+            have = {n for n, _ in st["rules"]}
+            later = ["chatgpt", "gemini", "grok", "perplexity", "github", "linkedin", "deepcus", "cursor", "figma"]
+            add = {"notepad"} | (set(later) if not have & set(later) else set())   # has some: he removed the others himself
+            rules = [[n, "ai" if c == "distracted" and n in ("youtube", "reddit", "twitter") else c] for n, c in st["rules"]]
+            st["rules"] = rules + [[n, c] for n, c in DEFAULT_RULES if n in add - have]
+            self._set("settings", st)
+        self._set("rules_v", 2)
 
     # ---------- plumbing ----------
     def today(self):
@@ -214,12 +237,14 @@ class Store:
             v = v if isinstance(v, dict) else {}
             v = {"font": v.get("font") if v.get("font") in ("sans", "serif", "mono") else "sans",
                  "small": bool(v.get("small")), "wide": bool(v.get("wide"))}
+        if k == "work_about":
+            v = str(v or "").strip()[:600]
         if k == "rules":
             clean = []
             for name, cat in v:
                 name = str(name).strip().lower()
-                if cat not in ("focus", "distracted", "other"):
-                    raise ValueError("category must be focus, distracted or other")
+                if cat not in CATS + ("ai",):
+                    raise ValueError("category must be focus, distracted, other or ai")
                 if name and name not in [c[0] for c in clean]:
                     clean.append([name, cat])
             v = clean
@@ -584,45 +609,96 @@ class Store:
                 out[day] = secs / 60
         return out
 
-    # ---------- local AI sorting of apps the rules don't know ----------
+    # ---------- work or distraction: one answer per page, from the local AI or from you ----------
     def ai_cats(self):
+        """What the AI said about app names before 1.14 (it judges pages now)."""
         return self._get("ai_sort", {}) or {}
 
-    def unsorted_apps(self, rules, rule_cat, days=7, min_secs=60, limit=25):
-        """Names the tracker filed as other, that no rule knows and the AI hasn't seen, longest first."""
-        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
-        known = self.ai_cats()
-        out = []
-        for r in self._all("SELECT app, SUM(end_ts-start_ts) s FROM track WHERE category='other' AND day>=? "
-                           "GROUP BY app HAVING s>=? ORDER BY s DESC", (since, min_secs)):
-            if r["app"].lower() not in known and rule_cat(r["app"], rules) is None:
-                out.append(r["app"])
-            if len(out) >= limit:
-                break
-        return out
+    def verdict(self, app, title):
+        r = self._all("SELECT cat,by FROM verdict WHERE app=? AND title=?", (app.lower(), title))
+        return (r[0]["cat"], r[0]["by"]) if r else None
 
-    def refile_by_rules(self, rules, rule_cat, days=7):
-        """Time filed as other last week whose name a rule now knows (a new rule, or a new default) gets that rule's category."""
-        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
-        with self.lock:
-            for r in self._all("SELECT DISTINCT app FROM track WHERE category='other' AND day>=?", (since,)):
-                cat = rule_cat(r["app"], rules)
-                if cat in ("focus", "distracted"):
-                    self._q("UPDATE track SET category=? WHERE category='other' AND app=? AND day>=?",
-                            (cat, r["app"], since))
+    def verdicts(self):
+        return {(r["app"], r["title"]): (r["cat"], r["by"]) for r in self._all("SELECT app,title,cat,by FROM verdict")}
 
-    def set_ai_cats(self, found, days=7):
-        """Save what the AI decided, and re-file the last week's 'other' time for those names."""
-        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
+    def add_verdicts(self, found, by="ai"):
         with self.lock:
-            known = self.ai_cats()
-            for name, cat in found.items():
-                if cat in ("focus", "distracted", "other"):
-                    known[name.lower()] = cat
-                    if cat != "other":
-                        self._q("UPDATE track SET category=? WHERE category='other' AND lower(app)=? AND day>=?",
-                                (cat, name.lower(), since))
-            self._set("ai_sort", known)
+            for (app, title), cat in found.items():
+                if cat in CATS:
+                    self._q("INSERT INTO verdict(app,title,cat,by,ts) VALUES(?,?,?,?,?) ON CONFLICT(app,title) DO UPDATE "
+                            "SET cat=excluded.cat, by=excluded.by, ts=excluded.ts WHERE excluded.by='you' OR verdict.by='ai'",
+                            (app.lower(), title, cat, by, self.clock()))
+
+    def examples(self, limit=20):
+        """Your latest fixes: the AI follows them."""
+        return [(r["app"], r["title"], r["cat"]) for r in self._all(
+            "SELECT app,title,cat FROM verdict WHERE by='you' ORDER BY ts DESC LIMIT ?", (limit,))]
+
+    def about_work(self):
+        """What the AI knows about your work: your own line, then goals and recent tasks."""
+        since = (dt.date.fromisoformat(self.today()) - dt.timedelta(days=14)).isoformat()
+        goals = [r["title"] for r in self._all("SELECT title FROM goal WHERE status='active' ORDER BY pos LIMIT 12")]
+        tasks = [r["title"] for r in self._all(
+            "SELECT DISTINCT title FROM task WHERE day>=? ORDER BY day DESC LIMIT 25", (since,))]
+        own = self.settings()["work_about"]
+        return "\n".join(x for x in (own, goals and "Goals: " + "; ".join(goals),
+                                     tasks and "Recent tasks: " + "; ".join(t[:60] for t in tasks)) if x)
+
+    def _since(self, days):
+        return (dt.date.fromisoformat(self.today()) - dt.timedelta(days=days)).isoformat()
+
+    def unjudged(self, rules, days=7, min_secs=30, limit=20):
+        """[(app, title)] nobody has decided yet: today first, then the longest."""
+        seen, known = {}, self.verdicts()
+        for r in self._all("SELECT app,title,MAX(day) d,SUM(end_ts-start_ts) s FROM track WHERE day>=? AND label=app "
+                           "GROUP BY app,title", (self._since(days),)):
+            app, title = r["app"], tracker.clean_title(r["app"], r["title"])
+            if app.lower() in tracker.HELPERS or (app.lower() in tracker.PULL and title.lower() in (app.lower(), "home", "x")):
+                continue
+            if tracker.decide(app, title, rules, known.get((app.lower(), title))) is None:
+                d, secs = seen.get((app, title), ("", 0))
+                seen[(app, title)] = (max(d, r["d"]), secs + r["s"])
+        today = self.today()
+        todo = [(k, v) for k, v in seen.items() if v[1] >= min_secs]
+        return [k for k, v in sorted(todo, key=lambda x: (x[1][0] != today, -x[1][1]))[:limit]]
+
+    def refile(self, rules, days=7):
+        """Put the last week's time where the rules and answers of now say. Time a running timer named stays."""
+        known, n = self.verdicts(), 0
+        with self.lock:
+            for r in self._all("SELECT DISTINCT app,title,category FROM track WHERE day>=? AND label=app", (self._since(days),)):
+                title = tracker.clean_title(r["app"], r["title"])
+                cat = tracker.decide(r["app"], title, rules, known.get((r["app"].lower(), title)))
+                if cat and cat != r["category"]:
+                    self._q("UPDATE track SET category=? WHERE app=? AND title=? AND category=? AND label=app AND day>=?",
+                            (cat, r["app"], r["title"], r["category"], self._since(days)))
+                    n += 1
+        return n
+
+    def tracked_items(self, day, cat, limit=40):
+        """What is inside Focus, Distracted or Other that day. An app with a fixed rule is one line; the rest is by page."""
+        rules, out = self.settings()["rules"], {}
+        for r in self._all("SELECT app,title,SUM(end_ts-start_ts) s FROM track WHERE day=? AND category=? GROUP BY app,title",
+                           (day, cat)):
+            app = r["app"]
+            whole = tracker.rule_cat(app, rules) not in (None, "ai") or app.lower() in tracker.HELPERS
+            title = app if whole else tracker.clean_title(app, r["title"])
+            k = (app, title)
+            out[k] = out.get(k, 0) + r["s"] / 60
+        items = [{"app": a, "title": t, "mins": m, "whole": a == t} for (a, t), m in out.items() if m >= 0.5]
+        return sorted(items, key=lambda x: -x["mins"])[:limit]
+
+    def fix_item(self, app, title, cat, whole=False):
+        """You said what this is. One page is remembered as that page; a whole app becomes a rule."""
+        if cat not in CATS:
+            raise ValueError("category must be focus, distracted or other")
+        rules = self.settings()["rules"]
+        if whole and app.lower() not in tracker.PULL:
+            rules = [[app.lower(), cat]] + [x for x in rules if x[0] != app.lower()]
+            self.set_setting("rules", rules)
+        self.add_verdicts({(app, title): cat}, by="you")
+        self.refile(rules)
+        return True
 
     # ---------- auto tracking ----------
     def track_sample(self, app, label, category, ts=None, gap=20, title=""):
@@ -775,6 +851,12 @@ class Store:
                     (h["title"], json.dumps(self._days(h["days"])), self._check_goal(h["goal_id"]),
                      int(bool(h["paused"])), hid))
             return self.habit(hid)
+
+    def order_habits(self, ids):
+        """Your own order, from dragging the rows."""
+        with self.lock:
+            for i, hid in enumerate(ids):
+                self._q("UPDATE habit SET pos=? WHERE id=?", (i + 1, int(hid)))
 
     def delete_habit(self, hid):
         with self.lock:

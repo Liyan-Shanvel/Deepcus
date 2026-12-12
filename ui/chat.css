@@ -126,3 +126,19 @@ body.hasupd #ai{bottom:52px}
 @keyframes cshim{from{background-position:100% 0}to{background-position:-100% 0}}
 @keyframes cpulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#aipanel,#aibtn{transition:none}.cm.live,.cempty,.cimg,#cview{animation:none}.cshimmer{animation:none;color:var(--fg2);background:none}.ccaret{animation:none}}
+
+/* 1.14: chat text can be selected and copied; past chats list */
+#aipanel .cthread{user-select:text;-webkit-user-select:text}
+#aipanel .cthread button,#aipanel .cthread summary,#aipanel .chrow{user-select:none;-webkit-user-select:none}
+.cm.user .cacts{margin:0 -8px 0 0}
+.cm.user:hover .cacts{opacity:1}
+.chlist{display:flex;flex-direction:column;gap:2px;margin:0 -8px}
+.chrow{display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 10px;border-radius:9px;cursor:pointer}
+.chrow:hover,.chrow.on{background:rgba(255,255,255,.06)}
+.chtitle{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chwhen{font-size:12px;color:var(--fg3);flex-shrink:0}
+.chdel{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--fg3);opacity:0;flex-shrink:0}
+.chrow:hover .chdel,.chdel.armed{opacity:1}
+.chdel:hover{color:#fff;background:rgba(255,255,255,.08)}
+.chdel.armed{width:auto;padding:0 8px;font-size:12px;color:#ff6b6b}
+.chempty{color:var(--fg3);font-size:13px;padding:24px 0;text-align:center}
